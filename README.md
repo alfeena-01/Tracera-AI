@@ -1,6 +1,6 @@
 # 🔍 TRACERA AI
 
-### Intelligent Financial Crime Detection & Investigation Platform
+\<h3 align="center">Intelligent Financial Crime Detection & Investigation Platform\</h3>
 
 \<p align="center">
 &#x20; \<strong>Detect suspicious patterns. Understand financial risk. Investigate with confidence.\</strong>
@@ -11,22 +11,30 @@
 \</p>
 
 \<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Platform-FinTech-2563EB?style=for-the-badge](https://img.shields.io/badge/Platform-FinTech-2563EB?style=for-the-badge)" alt="FinTech">
-&#x20; \<img src="[https://img.shields.io/badge/AI-Financial%20Intelligence-7C3AED?style=for-the-badge](https://img.shields.io/badge/AI-Financial%20Intelligence-7C3AED?style=for-the-badge)" alt="AI">
-&#x20; \<img src="[https://img.shields.io/badge/Status-Hackathon%20Prototype-orange?style=for-the-badge](https://img.shields.io/badge/Status-Hackathon%20Prototype-orange?style=for-the-badge)" alt="Prototype">
+&#x20; \<img src="[https://img.shields.io/badge/PLATFORM-FINTECH-2563EB?style=for-the-badge](https://img.shields.io/badge/PLATFORM-FINTECH-2563EB?style=for-the-badge)" alt="FinTech">
+&#x20; \<img src="[https://img.shields.io/badge/ARTIFICIAL_INTELLIGENCE-FINANCIAL_INTELLIGENCE-7C3AED?style=for-the-badge](https://img.shields.io/badge/ARTIFICIAL_INTELLIGENCE-FINANCIAL_INTELLIGENCE-7C3AED?style=for-the-badge)" alt="AI">
+&#x20; \<img src="[https://img.shields.io/badge/STATUS-HACKATHON_PROTOTYPE-orange?style=for-the-badge](https://img.shields.io/badge/STATUS-HACKATHON_PROTOTYPE-orange?style=for-the-badge)" alt="Prototype">
 \</p>
 
 \<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white](https://img.shields.io/badge/Python-3776AB?style=flat-square\&logo=python\&logoColor=white)" alt="Python">
-&#x20; \<img src="[https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-009688?style=flat-square\&logo=fastapi\&logoColor=white)" alt="FastAPI">
-&#x20; \<img src="[https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB](https://img.shields.io/badge/React-20232A?style=flat-square\&logo=react\&logoColor=61DAFB)" alt="React">
-&#x20; \<img src="[https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square\&logo=javascript\&logoColor=black)" alt="JavaScript">
-&#x20; \<img src="[https://img.shields.io/badge/Scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white](https://img.shields.io/badge/Scikit--learn-F7931E?style=flat-square\&logo=scikitlearn\&logoColor=white)" alt="Scikit-learn">
-&#x20; \<img src="[https://img.shields.io/badge/Pandas-150458?style=flat-square&logo=pandas&logoColor=white](https://img.shields.io/badge/Pandas-150458?style=flat-square\&logo=pandas\&logoColor=white)" alt="Pandas">
-&#x20; \<img src="[https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white](https://img.shields.io/badge/NumPy-013243?style=flat-square\&logo=numpy\&logoColor=white)" alt="NumPy">
-&#x20; \<img src="[https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-003B57?style=flat-square\&logo=sqlite\&logoColor=white)" alt="SQLite">
-&#x20; \<img src="[https://img.shields.io/badge/SQLAlchemy-D71F00?style=flat-square&logo=sqlalchemy&logoColor=white](https://img.shields.io/badge/SQLAlchemy-D71F00?style=flat-square\&logo=sqlalchemy\&logoColor=white)" alt="SQLAlchemy">
-&#x20; \<img src="[https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white](https://img.shields.io/badge/Vite-646CFF?style=flat-square\&logo=vite\&logoColor=white)" alt="Vite">
+&#x20; \<img src="[https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white](https://img.shields.io/badge/Python-3776AB?style=for-the-badge\&logo=python\&logoColor=white)" alt="Python">
+&#x20; \<img src="[https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" alt="FastAPI">
+&#x20; \<img src="[https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB](https://img.shields.io/badge/React-20232A?style=for-the-badge\&logo=react\&logoColor=61DAFB)" alt="React">
+&#x20; \<img src="[https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge\&logo=javascript\&logoColor=black)" alt="JavaScript">
+\</p>
+
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge\&logo=scikitlearn\&logoColor=white)" alt="Scikit-learn">
+&#x20; \<img src="[https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white](https://img.shields.io/badge/Pandas-150458?style=for-the-badge\&logo=pandas\&logoColor=white)" alt="Pandas">
+&#x20; \<img src="[https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white](https://img.shields.io/badge/NumPy-013243?style=for-the-badge\&logo=numpy\&logoColor=white)" alt="NumPy">
+&#x20; \<img src="[https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge\&logo=sqlite\&logoColor=white)" alt="SQLite">
+\</p>
+
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge\&logo=sqlalchemy\&logoColor=white)" alt="SQLAlchemy">
+&#x20; \<img src="[https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge\&logo=vite\&logoColor=white)" alt="Vite">
+&#x20; \<img src="[https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white](https://img.shields.io/badge/Git-F05032?style=for-the-badge\&logo=git\&logoColor=white)" alt="Git">
+&#x20; \<img src="[https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GitHub-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub">
 \</p>
 
 \<p align="center">
@@ -37,7 +45,7 @@
 
 ---
 
-## 🌐 Overview
+## 🌐 01. Overview
 
 **Tracera AI** is an intelligent financial crime detection and investigation platform designed to help financial analysts identify suspicious transaction patterns, assess financial risk, discover relationships between accounts and organise investigations through a unified workspace.
 
@@ -45,7 +53,7 @@ Financial institutions process enormous volumes of transactions. Detecting suspi
 
 Tracera AI brings these intelligence capabilities together through a combination of machine learning, anomaly detection, risk assessment and investigation management.
 
-Instead of treating an AI prediction as a final fraud verdict, the platform provides risk signals and supporting information to help human analysts make more informed investigation decisions.
+Rather than treating an AI prediction as a final fraud verdict, the platform presents risk signals and supporting information to help human analysts make more informed investigation decisions.
 
 ### 💡 Our Vision
 
@@ -53,7 +61,7 @@ Instead of treating an AI prediction as a final fraud verdict, the platform prov
 
 ---
 
-## 🚨 The Problem
+## 🚨 02. The Problem
 
 Traditional financial transaction monitoring faces several challenges:
 
@@ -67,7 +75,7 @@ Traditional financial transaction monitoring faces several challenges:
 
 **The challenge is not only detecting suspicious activity. It is understanding why it matters.**
 
-## 💎 Our Solution
+## 💎 03. Our Solution
 
 Tracera AI provides an integrated financial intelligence workspace that combines:
 
@@ -84,9 +92,9 @@ The result is a decision-support platform that helps analysts move from transact
 
 ---
 
-## ⚡ Platform Capabilities
+## ⚡ 04. Platform Capabilities
 
-### 01. 📊 Intelligent Transaction Monitoring
+### 01 — 📊 Intelligent Transaction Monitoring
 
 A central workspace for importing, exploring and reviewing transaction activity.
 
@@ -98,13 +106,13 @@ A central workspace for importing, exploring and reviewing transaction activity.
 - Fraud-label and risk information where available.
 - Historical transaction analysis.
 
-### 02. 🤖 AI-Based Fraud Detection
+### 02 — 🤖 AI-Based Fraud Detection
 
 Tracera AI uses a Logistic Regression classification model trained and evaluated using the PaySim synthetic financial transaction dataset.
 
 The model estimates the probability that a transaction belongs to a fraudulent class.
 
-**Reported evaluation results**
+**Reported model evaluation**
 
 | Evaluation Metric        |       Result |
 | ------------------------ | -----------: |
@@ -114,7 +122,7 @@ The model estimates the probability that a transaction belongs to a fraudulent c
 
 These metrics describe evaluation on the project's PaySim evaluation data. They are not guarantees of performance on real banking transactions.
 
-### 03. 🔬 Anomaly Detection
+### 03 — 🔬 Anomaly Detection
 
 Fraud classification alone cannot identify every unusual pattern.
 
@@ -124,7 +132,7 @@ Anomaly signals complement fraud classification and provide another perspective 
 
 **Important:** An unusual transaction is not automatically fraudulent.
 
-### 04. 🎯 Multi-Signal Risk Analysis
+### 04 — 🎯 Multi-Signal Risk Analysis
 
 Tracera AI combines multiple available intelligence signals into an overall transaction risk score.
 
@@ -139,9 +147,9 @@ Tracera AI combines multiple available intelligence signals into an overall tran
 
 When a component is unavailable, the remaining available weights are adjusted.
 
-This provides analysts with a combined risk indicator rather than relying on a single prediction.
+The resulting score helps analysts prioritise activity for further review. It is not a confirmed fraud verdict.
 
-### 05. 🕸️ Account Network Intelligence
+### 05 — 🕸️ Account Network Intelligence
 
 Financial crime investigations may involve relationships between multiple accounts.
 
@@ -156,7 +164,7 @@ Tracera AI provides account-network exploration through transaction relationship
 
 A shared transaction path is a relationship signal, not proof of coordinated fraud.
 
-### 06. 🗂️ Investigation Case Management
+### 06 — 🗂️ Investigation Case Management
 
 Turn suspicious activity into organised investigation records.
 
@@ -168,7 +176,7 @@ Turn suspicious activity into organised investigation records.
 - Record investigation notes.
 - Review case information through the analyst workspace.
 
-### 07. 🛡️ Security Intelligence
+### 07 — 🛡️ Security Intelligence
 
 A dedicated workspace for reviewing security-related events.
 
@@ -181,7 +189,7 @@ The prototype supports assessment of submitted events involving:
 
 These features support analyst review of security events. They do not represent a fully integrated, automatically monitored banking security infrastructure.
 
-### 08. 💬 Tracera AI Assistant
+### 08 — 💬 Tracera AI Assistant
 
 An integrated assistant helps analysts understand platform information and investigate transaction records.
 
@@ -197,7 +205,7 @@ It supports questions involving:
 
 The assistant uses available transaction information when responding to transaction-specific questions. It is a decision-support tool, not an independent fraud-verification system.
 
-### 09. 🔐 Role-Based Access Control
+### 09 — 🔐 Role-Based Access Control
 
 Tracera AI supports role-based access for different workspace responsibilities.
 
@@ -211,7 +219,7 @@ Protected functionality is controlled through backend authentication and authori
 
 ---
 
-## 🏗️ System Architecture
+## 🏗️ 05. System Architecture
 
 Tracera AI follows a frontend-backend architecture with dedicated intelligence services.
 
@@ -256,7 +264,7 @@ flowchart TB
 
 ---
 
-## 🔄 How Tracera AI Works
+## 🔄 06. How Tracera AI Works
 
 The platform follows an investigation-oriented workflow:
 
@@ -271,11 +279,14 @@ flowchart TD
     G["Analyst Investigation"]
     H["Create Case and Record Findings"]
 
-    A --> B --> C
+    A --> B
+    B --> C
     B --> D
     C --> E
     D --> E
-    E --> F --> G --> H
+    E --> F
+    F --> G
+    G --> H
 ```
 
 | Stage          | Process                                                |
@@ -291,11 +302,41 @@ flowchart TD
 
 ---
 
-## 🧰 Technology Stack
+## 🧰 07. Technology Stack
+
+\<p align="center">   \<strong>FRONTEND & USER INTERFACE\</strong> \</p>
+
+\<p align="center">   \<img src="[https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB](https://img.shields.io/badge/React-20232A?style=for-the-badge\&logo=react\&logoColor=61DAFB)" alt="React">   \<img src="[https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge\&logo=javascript\&logoColor=black)" alt="JavaScript">   \<img src="[https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge\&logo=html5\&logoColor=white)" alt="HTML5">   \<img src="[https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge\&logo=css3\&logoColor=white)" alt="CSS3">   \<img src="[https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge\&logo=vite\&logoColor=white)" alt="Vite"> \</p>
+
+\<p align="center">   \<strong>BACKEND & API\</strong> \</p>
 
 \<p align="center">
-&#x20; \<img src="[https://skillicons.dev/icons?i=python,fastapi,react,js,html,css,vite,sqlite,git,github](https://skillicons.dev/icons?i=python,fastapi,react,js,html,css,vite,sqlite,git,github)" alt="Technology stack">
+&#x20; \<img src="[https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white](https://img.shields.io/badge/Python-3776AB?style=for-the-badge\&logo=python\&logoColor=white)" alt="Python">
+&#x20; \<img src="[https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" alt="FastAPI">
+&#x20; \<img src="[https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge\&logo=sqlalchemy\&logoColor=white)" alt="SQLAlchemy">
 \</p>
+
+\<p align="center">
+&#x20; \<strong>MACHINE LEARNING & DATA PROCESSING\</strong>
+\</p>
+
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge\&logo=scikitlearn\&logoColor=white)" alt="Scikit-learn">
+&#x20; \<img src="[https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white](https://img.shields.io/badge/Pandas-150458?style=for-the-badge\&logo=pandas\&logoColor=white)" alt="Pandas">
+&#x20; \<img src="[https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white](https://img.shields.io/badge/NumPy-013243?style=for-the-badge\&logo=numpy\&logoColor=white)" alt="NumPy">
+\</p>
+
+\<p align="center">
+&#x20; \<strong>DATABASE & VERSION CONTROL\</strong>
+\</p>
+
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge\&logo=sqlite\&logoColor=white)" alt="SQLite">
+&#x20; \<img src="[https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white](https://img.shields.io/badge/Git-F05032?style=for-the-badge\&logo=git\&logoColor=white)" alt="Git">
+&#x20; \<img src="[https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GitHub-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub">
+\</p>
+
+### Technology Breakdown
 
 | Category             | Technology                   |
 | -------------------- | ---------------------------- |
@@ -314,7 +355,7 @@ flowchart TD
 
 ---
 
-## 📁 Project Structure
+## 📁 08. Project Structure
 
 ```text
 Tracera-AI/
@@ -371,7 +412,7 @@ Tracera-AI/
 
 ---
 
-## 🚀 Getting Started
+## 🚀 09. Getting Started
 
 ### Prerequisites
 
@@ -381,14 +422,14 @@ Install the following tools:
 - Node.js and npm.
 - Git.
 
-### 1. Clone the Repository
+### Step 1 — Clone the Repository
 
 ```bash
 git clone https://github.com/alfeena-01/Tracera-AI.git
 cd Tracera-AI
 ```
 
-### 2. Configure the Backend
+### Step 2 — Set Up the Backend
 
 Open a terminal:
 
@@ -403,13 +444,13 @@ Activate the virtual environment on Windows PowerShell:
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+Install backend dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Start the backend:
+Start the backend server:
 
 ```bash
 uvicorn app.main:app --reload --port 8001
@@ -419,7 +460,7 @@ uvicorn app.main:app --reload --port 8001
 
 [http://127.0.0.1:8001/docs](http://127.0.0.1:8001/docs)
 
-### 3. Configure the Frontend
+### Step 3 — Set Up the Frontend
 
 Open another terminal from the project root:
 
@@ -429,13 +470,13 @@ npm install
 npm run dev
 ```
 
-Open the local frontend URL printed by Vite.
+Open the local frontend address printed by Vite.
 
 > Configuration values, environment variables, and any required model or dataset files must be prepared according to the project setup instructions. Never commit private environment files or credentials.
 
 ---
 
-## 🧪 Testing & Quality Assurance
+## 🧪 10. Testing & Quality Assurance
 
 Tracera AI includes automated backend tests covering important application components, including:
 
@@ -466,7 +507,7 @@ npm run build
 
 ---
 
-## 📈 Dataset & Model Evaluation
+## 📈 11. Dataset & Model Evaluation
 
 The fraud classification model uses the PaySim synthetic financial transaction dataset for training and evaluation.
 
@@ -484,7 +525,7 @@ Synthetic-data performance does not establish real-world banking performance.
 
 ---
 
-## 🔒 Security & Responsible AI
+## 🔒 12. Security & Responsible AI
 
 Tracera AI follows a human-in-the-loop decision-support approach.
 
@@ -501,7 +542,7 @@ Tracera AI follows a human-in-the-loop decision-support approach.
 
 ---
 
-## 🔮 Future Enhancements
+## 🔮 13. Future Enhancements
 
 Potential areas of future development include:
 
@@ -515,34 +556,31 @@ Potential areas of future development include:
 
 ---
 
-## 👥 Team
+## 👥 14. Team
 
-\<p align="center">   \<strong>TEAM ANOMALY HUNTERS\</strong> \</p>
+\<p align="center">
+&#x20; \<strong>TEAM ANOMALY HUNTERS\</strong>
+\</p>
 
-\<p align="center">   \<strong>Project:\</strong> Tracera AI\<br>   \<strong>Event:\</strong> AIGNITE 2026 Hackathon \</p>
+\<p align="center">
+&#x20; \<strong>Project:\</strong> Tracera AI\<br>
+&#x20; \<strong>Event:\</strong> AIGNITE 2026 Hackathon
+\</p>
 
 Developed as an intelligent financial intelligence and fraud investigation prototype.
 
 ---
 
-## 🤝 Contributing
+## 🤝 15. Contributing
 
-We welcome suggestions, improvements and contributions.
+Contributions, suggestions and improvements are welcome.
 
-Please review our [Contributing Guidelines](https://github.com/alfeena-01/Tracera-AI/blob/main/CONTRIBUTING.md) before submitting changes.
+Please read our [Contributing Guidelines](https://github.com/alfeena-01/Tracera-AI/blob/main/CONTRIBUTING.md) before submitting changes.
 
-## 📄 License
+## 📄 16. License
 
 A license has not yet been specified. All rights remain with the respective project contributors until a license is added.
 
 ---
 
-\<p align="center">
-&#x20; \<strong>TRACERA AI\</strong>
-&#x20; \<br>
-&#x20; Intelligent Financial Crime Detection & Investigation
-&#x20; \<br>\<br>
-&#x20; \<em>Turning financial data into actionable intelligence.\</em>
-&#x20; \<br>\<br>
-&#x20; ⭐ Built with innovation by Team Anomaly Hunters
-\</p>
+\<p align="center">   \<strong>🔍 TRACERA AI\</strong>   \<br>   Intelligent Financial Crime Detection & Investigation   \<br>\<br>   \<em>Turning financial data into actionable intelligence.\</em>   \<br>\<br>   ⭐ Built with innovation by Team Anomaly Hunters \</p>
