@@ -1,47 +1,29 @@
 # 🔍 TRACERA AI
 
-\<h3 align="center">Intelligent Financial Crime Detection & Investigation Platform\</h3>
+### Intelligent Financial Crime Detection & Investigation Platform
 
-\<p align="center">
-&#x20; \<strong>Detect suspicious patterns. Understand financial risk. Investigate with confidence.\</strong>
-\</p>
+**Detect suspicious patterns. Understand financial risk. Investigate with confidence.**
 
-\<p align="center">
-&#x20; An AI-powered financial intelligence platform combining machine learning, anomaly detection, risk analysis and account-network intelligence to support smarter financial investigations.
-\</p>
+An AI-powered financial intelligence platform combining machine learning, anomaly detection, risk analysis and account-network intelligence to support smarter financial investigations.
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/PLATFORM-FINTECH-2563EB?style=for-the-badge](https://img.shields.io/badge/PLATFORM-FINTECH-2563EB?style=for-the-badge)" alt="FinTech">
-&#x20; \<img src="[https://img.shields.io/badge/ARTIFICIAL_INTELLIGENCE-FINANCIAL_INTELLIGENCE-7C3AED?style=for-the-badge](https://img.shields.io/badge/ARTIFICIAL_INTELLIGENCE-FINANCIAL_INTELLIGENCE-7C3AED?style=for-the-badge)" alt="AI">
-&#x20; \<img src="[https://img.shields.io/badge/STATUS-HACKATHON_PROTOTYPE-orange?style=for-the-badge](https://img.shields.io/badge/STATUS-HACKATHON_PROTOTYPE-orange?style=for-the-badge)" alt="Prototype">
-\</p>
+![FinTech](https://img.shields.io/badge/PLATFORM-FINTECH-2563EB?style=for-the-badge)
+![Artificial Intelligence](https://img.shields.io/badge/ARTIFICIAL_INTELLIGENCE-FINANCIAL_INTELLIGENCE-7C3AED?style=for-the-badge)
+![Hackathon Prototype](https://img.shields.io/badge/STATUS-HACKATHON_PROTOTYPE-orange?style=for-the-badge)
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white](https://img.shields.io/badge/Python-3776AB?style=for-the-badge\&logo=python\&logoColor=white)" alt="Python">
-&#x20; \<img src="[https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" alt="FastAPI">
-&#x20; \<img src="[https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB](https://img.shields.io/badge/React-20232A?style=for-the-badge\&logo=react\&logoColor=61DAFB)" alt="React">
-&#x20; \<img src="[https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge\&logo=javascript\&logoColor=black)" alt="JavaScript">
-\</p>
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![Scikit-learn](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Git](https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white)
+![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge\&logo=scikitlearn\&logoColor=white)" alt="Scikit-learn">
-&#x20; \<img src="[https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white](https://img.shields.io/badge/Pandas-150458?style=for-the-badge\&logo=pandas\&logoColor=white)" alt="Pandas">
-&#x20; \<img src="[https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white](https://img.shields.io/badge/NumPy-013243?style=for-the-badge\&logo=numpy\&logoColor=white)" alt="NumPy">
-&#x20; \<img src="[https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge\&logo=sqlite\&logoColor=white)" alt="SQLite">
-\</p>
-
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge\&logo=sqlalchemy\&logoColor=white)" alt="SQLAlchemy">
-&#x20; \<img src="[https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge\&logo=vite\&logoColor=white)" alt="Vite">
-&#x20; \<img src="[https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white](https://img.shields.io/badge/Git-F05032?style=for-the-badge\&logo=git\&logoColor=white)" alt="Git">
-&#x20; \<img src="[https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GitHub-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub">
-\</p>
-
-\<p align="center">
-&#x20; \<a href="[https://github.com/alfeena-01/Tracera-AI](https://github.com/alfeena-01/Tracera-AI)">Repository\</a> •
-&#x20; \<a href="[https://github.com/alfeena-01/Tracera-AI/tree/main/docs](https://github.com/alfeena-01/Tracera-AI/tree/main/docs)">Documentation\</a> •
-&#x20; \<a href="[https://github.com/alfeena-01/Tracera-AI/blob/main/CONTRIBUTING.md](https://github.com/alfeena-01/Tracera-AI/blob/main/CONTRIBUTING.md)">Contributing\</a>
-\</p>
+[Repository](https://github.com/alfeena-01/Tracera-AI) • [Documentation](https://github.com/alfeena-01/Tracera-AI/tree/main/docs) • [Contributing](https://github.com/alfeena-01/Tracera-AI/blob/main/CONTRIBUTING.md)
 
 ---
 
@@ -65,13 +47,13 @@ Rather than treating an AI prediction as a final fraud verdict, the platform pre
 
 Traditional financial transaction monitoring faces several challenges:
 
-| Challenge                     | Why it matters                                                      |
-| ----------------------------- | ------------------------------------------------------------------- |
-| High transaction volumes      | Manual examination becomes difficult at scale.                      |
-| Hidden suspicious patterns    | Individual transactions may appear normal when examined separately. |
-| Complex account relationships | Suspicious activity can involve multiple connected accounts.        |
-| Limited investigation context | Analysts need understandable reasons behind risk alerts.            |
-| Investigation management      | Findings and evidence need to be organised and documented.          |
+| Challenge | Why it matters |
+|---|---|
+| High transaction volumes | Manual examination becomes difficult at scale. |
+| Hidden suspicious patterns | Individual transactions may appear normal when examined separately. |
+| Complex account relationships | Suspicious activity can involve multiple connected accounts. |
+| Limited investigation context | Analysts need understandable reasons behind risk alerts. |
+| Investigation management | Findings and evidence need to be organised and documented. |
 
 **The challenge is not only detecting suspicious activity. It is understanding why it matters.**
 
@@ -114,10 +96,10 @@ The model estimates the probability that a transaction belongs to a fraudulent c
 
 **Reported model evaluation**
 
-| Evaluation Metric        |       Result |
-| ------------------------ | -----------: |
-| ROC-AUC                  |   **0.9777** |
-| Average Precision        |   **0.6086** |
+| Evaluation Metric | Result |
+|---|---:|
+| ROC-AUC | **0.9777** |
+| Average Precision | **0.6086** |
 | Classification Threshold | **0.141355** |
 
 These metrics describe evaluation on the project's PaySim evaluation data. They are not guarantees of performance on real banking transactions.
@@ -138,12 +120,12 @@ Tracera AI combines multiple available intelligence signals into an overall tran
 
 **Current risk-scoring methodology**
 
-| Risk Component              | Weight |
-| --------------------------- | -----: |
-| Fraud Probability           |    35% |
-| Anomaly Score               |    25% |
-| Account Behaviour Deviation |    20% |
-| Account Network Risk        |    20% |
+| Risk Component | Weight |
+|---|---:|
+| Fraud Probability | 35% |
+| Anomaly Score | 25% |
+| Account Behaviour Deviation | 20% |
+| Account Network Risk | 20% |
 
 When a component is unavailable, the remaining available weights are adjusted.
 
@@ -209,11 +191,11 @@ The assistant uses available transaction information when responding to transact
 
 Tracera AI supports role-based access for different workspace responsibilities.
 
-| Role          | Responsibility                            |
-| ------------- | ----------------------------------------- |
-| Administrator | Application and access management         |
-| Analyst       | Transaction monitoring and risk review    |
-| Investigator  | Investigation and case-related activities |
+| Role | Responsibility |
+|---|---|
+| Administrator | Application and access management |
+| Analyst | Transaction monitoring and risk review |
+| Investigator | Investigation and case-related activities |
 
 Protected functionality is controlled through backend authentication and authorisation.
 
@@ -252,15 +234,15 @@ flowchart TB
 
 ### Architecture Overview
 
-| Layer           | Responsibility                                            |
-| --------------- | --------------------------------------------------------- |
-| Presentation    | React-based analyst workspace                             |
-| API             | FastAPI endpoints and request handling                    |
-| Security        | Authentication and role-based authorisation               |
-| Intelligence    | Fraud classification, anomaly detection and risk analysis |
-| Network         | Account relationship exploration                          |
-| Persistence     | SQLAlchemy and SQLite                                     |
-| Data Processing | Transaction validation and preparation                    |
+| Layer | Responsibility |
+|---|---|
+| Presentation | React-based analyst workspace |
+| API | FastAPI endpoints and request handling |
+| Security | Authentication and role-based authorisation |
+| Intelligence | Fraud classification, anomaly detection and risk analysis |
+| Network | Account relationship exploration |
+| Persistence | SQLAlchemy and SQLite |
+| Data Processing | Transaction validation and preparation |
 
 ---
 
@@ -289,69 +271,63 @@ flowchart TD
     G --> H
 ```
 
-| Stage          | Process                                                |
-| -------------- | ------------------------------------------------------ |
-| 1. Import      | Load transaction data into the platform.               |
-| 2. Process     | Validate and prepare transaction records.              |
-| 3. Detect      | Apply fraud classification and anomaly detection.      |
-| 4. Assess      | Combine available risk signals.                        |
-| 5. Explore     | Examine connected accounts and relationships.          |
+| Stage | Process |
+|---|---|
+| 1. Import | Load transaction data into the platform. |
+| 2. Process | Validate and prepare transaction records. |
+| 3. Detect | Apply fraud classification and anomaly detection. |
+| 4. Assess | Combine available risk signals. |
+| 5. Explore | Examine connected accounts and relationships. |
 | 6. Investigate | Review suspicious activity and supporting information. |
-| 7. Document    | Create cases and record investigation findings.        |
-| 8. Assist      | Use the AI assistant to understand available evidence. |
+| 7. Document | Create cases and record investigation findings. |
+| 8. Assist | Use the AI assistant to understand available evidence. |
 
 ---
 
 ## 🧰 07. Technology Stack
 
-\<p align="center">   \<strong>FRONTEND & USER INTERFACE\</strong> \</p>
+### Frontend & User Interface
 
-\<p align="center">   \<img src="[https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB](https://img.shields.io/badge/React-20232A?style=for-the-badge\&logo=react\&logoColor=61DAFB)" alt="React">   \<img src="[https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge\&logo=javascript\&logoColor=black)" alt="JavaScript">   \<img src="[https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge\&logo=html5\&logoColor=white)" alt="HTML5">   \<img src="[https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge\&logo=css3\&logoColor=white)" alt="CSS3">   \<img src="[https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge\&logo=vite\&logoColor=white)" alt="Vite"> \</p>
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 
-\<p align="center">   \<strong>BACKEND & API\</strong> \</p>
+### Backend & API
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white](https://img.shields.io/badge/Python-3776AB?style=for-the-badge\&logo=python\&logoColor=white)" alt="Python">
-&#x20; \<img src="[https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" alt="FastAPI">
-&#x20; \<img src="[https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge\&logo=sqlalchemy\&logoColor=white)" alt="SQLAlchemy">
-\</p>
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
 
-\<p align="center">
-&#x20; \<strong>MACHINE LEARNING & DATA PROCESSING\</strong>
-\</p>
+### Machine Learning & Data Processing
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge\&logo=scikitlearn\&logoColor=white)" alt="Scikit-learn">
-&#x20; \<img src="[https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white](https://img.shields.io/badge/Pandas-150458?style=for-the-badge\&logo=pandas\&logoColor=white)" alt="Pandas">
-&#x20; \<img src="[https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white](https://img.shields.io/badge/NumPy-013243?style=for-the-badge\&logo=numpy\&logoColor=white)" alt="NumPy">
-\</p>
+![Scikit-learn](https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white)
 
-\<p align="center">
-&#x20; \<strong>DATABASE & VERSION CONTROL\</strong>
-\</p>
+### Database & Version Control
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge\&logo=sqlite\&logoColor=white)" alt="SQLite">
-&#x20; \<img src="[https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white](https://img.shields.io/badge/Git-F05032?style=for-the-badge\&logo=git\&logoColor=white)" alt="Git">
-&#x20; \<img src="[https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GitHub-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub">
-\</p>
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![Git](https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white)
+![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)
 
 ### Technology Breakdown
 
-| Category             | Technology                   |
-| -------------------- | ---------------------------- |
-| Frontend             | React, JavaScript, HTML, CSS |
-| Build Tool           | Vite                         |
-| Backend              | Python, FastAPI              |
-| API Communication    | REST API                     |
-| Machine Learning     | Scikit-learn                 |
-| Fraud Classification | Logistic Regression          |
-| Anomaly Detection    | Isolation Forest             |
-| Data Processing      | Pandas, NumPy                |
-| Database             | SQLite                       |
-| ORM                  | SQLAlchemy                   |
-| Authentication       | JWT-based authentication     |
-| Version Control      | Git, GitHub                  |
+| Category | Technology |
+|---|---|
+| Frontend | React, JavaScript, HTML, CSS |
+| Build Tool | Vite |
+| Backend | Python, FastAPI |
+| API Communication | REST API |
+| Machine Learning | Scikit-learn |
+| Fraud Classification | Logistic Regression |
+| Anomaly Detection | Isolation Forest |
+| Data Processing | Pandas, NumPy |
+| Database | SQLite |
+| ORM | SQLAlchemy |
+| Authentication | JWT-based authentication |
+| Version Control | Git, GitHub |
 
 ---
 
@@ -558,14 +534,10 @@ Potential areas of future development include:
 
 ## 👥 14. Team
 
-\<p align="center">
-&#x20; \<strong>TEAM ANOMALY HUNTERS\</strong>
-\</p>
+**TEAM ANOMALY HUNTERS**
 
-\<p align="center">
-&#x20; \<strong>Project:\</strong> Tracera AI\<br>
-&#x20; \<strong>Event:\</strong> AIGNITE 2026 Hackathon
-\</p>
+**Project:** Tracera AI  
+**Event:** AIGNITE 2026 Hackathon
 
 Developed as an intelligent financial intelligence and fraud investigation prototype.
 
@@ -583,4 +555,10 @@ A license has not yet been specified. All rights remain with the respective proj
 
 ---
 
-\<p align="center">   \<strong>🔍 TRACERA AI\</strong>   \<br>   Intelligent Financial Crime Detection & Investigation   \<br>\<br>   \<em>Turning financial data into actionable intelligence.\</em>   \<br>\<br>   ⭐ Built with innovation by Team Anomaly Hunters \</p>
+### 🔍 TRACERA AI
+
+**Intelligent Financial Crime Detection & Investigation**
+
+*Turning financial data into actionable intelligence.*
+
+⭐ Built with innovation by Team Anomaly Hunters
