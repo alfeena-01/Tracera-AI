@@ -329,6 +329,10 @@ flowchart TD
 | Authentication | JWT-based authentication |
 | Version Control | Git, GitHub |
 
+### Node.js Integration SDK
+
+The repository includes an experimental npm SDK prototype in [`tracera-ai-sdk/`](./tracera-ai-sdk/). It submits external transactions through the existing authenticated FastAPI ingestion endpoint and retrieves backend-generated risk assessments. The SDK does not include or simulate the fraud model; see its README for setup and current limitations.
+
 ---
 
 ## 📁 08. Project Structure

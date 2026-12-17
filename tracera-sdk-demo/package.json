@@ -1,0 +1,19 @@
+{
+  "name": "tracera-sdk-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local banking dashboard demo for the published Tracera AI Node.js SDK.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@hannajasmine/tracera-ai-sdk": "^1.0.0-alpha.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}

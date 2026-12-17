@@ -1,0 +1,38 @@
+{
+  "name": "@hannajasmine/tracera-ai-sdk",
+  "version": "1.0.0-alpha.1",
+  "description": "Experimental Node.js SDK for the Tracera AI transaction risk analysis API.",
+  "main": "./src/index.js",
+  "exports": {
+    ".": {
+      "require": "./src/index.js",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "pack:dry-run": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alfeena-01/Tracera-AI.git",
+    "directory": "tracera-ai-sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/alfeena-01/Tracera-AI/issues"
+  },
+  "homepage": "https://github.com/alfeena-01/Tracera-AI/tree/main/tracera-ai-sdk",
+  "publishConfig": {
+    "access": "public"
+  }
+}
