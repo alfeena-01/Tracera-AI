@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api } from "./services/api.js";
 import TraceraChatbot from "./components/TraceraChatbot.jsx";
+import traceraMark from "./assets/tracera-mark.jpeg";
 import { percentage } from "./utils/format.js";
 
 const navigationByRole = {
@@ -88,7 +89,7 @@ function AuthenticationPage({ onAuthenticated }) {
     <main className="auth-screen">
       <form className="auth-card" onSubmit={submit}>
         <div className="auth-brand">
-          <span className="tracera-mark">T</span>
+          <img src={traceraMark} alt="Tracera logo" />
           <div><strong>Tracera AI</strong><small>FINANCIAL INTELLIGENCE</small></div>
         </div>
         <h1>{mode === "login" ? "Secure sign in" : "Create analyst account"}</h1>
@@ -1193,7 +1194,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <label className="brand-logo-slot" title="Upload your logo">
-            {logoData ? <img src={logoData} alt="Custom Tracera AI logo" /> : <span className="tracera-mark">T</span>}
+            <img src={logoData || traceraMark} alt={logoData ? "Custom Tracera AI logo" : "Tracera logo"} />
             <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={loadLogo} />
             <b>{logoData ? "Change" : "Logo"}</b>
           </label>
