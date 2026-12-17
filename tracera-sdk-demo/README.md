@@ -17,6 +17,8 @@ There are no preset AI scores. Sample transaction inputs are only sample inputs;
 
 ## Architecture
 
+For an analysis request, the browser sends transaction fields to the local Express route `POST /api/analyze`. The Express server calls `TraceraAI.analyzeTransaction()` from the published SDK, which sends the authenticated request to Tracera's existing `POST /api/transactions/ingest` API. Tracera stores the transaction, runs its existing assessment, and returns the result through the SDK to the demo. This does not add a separate model or database.
+
 ```mermaid
 flowchart LR
   U["Banking user"]
@@ -29,7 +31,7 @@ flowchart LR
   ALERT["Documented alerts API<br/>GET /api/alerts/"]
 
   U --> UI
-  UI -->|"local /api routes"| APP
+  UI -->|"POST /api/analyze"| APP
   APP -->|"analyzeTransaction"| SDK
   SDK -->|"Bearer token · POST /transactions/ingest"| API
   API --> MODEL

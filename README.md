@@ -331,7 +331,7 @@ flowchart TD
 
 ### Node.js Integration SDK
 
-The repository includes an experimental npm SDK prototype in [`tracera-ai-sdk/`](./tracera-ai-sdk/). It submits external transactions through the existing authenticated FastAPI ingestion endpoint and retrieves backend-generated risk assessments. The SDK does not include or simulate the fraud model; see its README for setup and current limitations.
+The repository includes an experimental npm SDK in [`tracera-ai-sdk/`](./tracera-ai-sdk/) and an Express integration demo in [`tracera-sdk-demo/`](./tracera-sdk-demo/). The demo sends browser submissions to Express, which calls the SDK; the SDK then uses the existing authenticated `POST /api/transactions/ingest` endpoint. Tracera's backend stores the transaction and returns its risk assessment. The SDK does not include or simulate the fraud model; see the linked guides for setup and the complete request flow.
 
 ---
 

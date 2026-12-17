@@ -10,19 +10,45 @@ This is an alpha prototype, not a production-ready banking integration. It requi
 
 ## Install
 
-After publication, install the package with:
+Install the published package:
 
 ```sh
-npm install @hannajasmine/tracera-ai-sdk
+npm install @hannajasmine/tracera-ai-sdk@1.0.0-alpha.1
 ```
 
 The package name in this repository uses the `hannajasmine` npm scope.
+
+## How it connects to the Tracera project
+
+The SDK is an HTTP client for the existing Tracera FastAPI backend. It does not connect to SQLite directly or run a second fraud model. For the local project setup, use the backend origin `http://127.0.0.1:8001`; the SDK adds `/api` and calls the routes already implemented by Tracera.
+
+The request path is:
+
+1. Your server creates a `TraceraAI` client with the backend URL and a Tracera bearer token.
+2. Your server calls `analyzeTransaction(transaction)`.
+3. The SDK maps its JavaScript fields to the FastAPI request schema and sends `POST /api/transactions/ingest`.
+4. Tracera authenticates the user, stores the transaction, runs its existing assessment pipeline, and returns the assessment.
+
+The demo in [`../tracera-sdk-demo/`](../tracera-sdk-demo/) shows this server-side integration. Its browser calls the demo's `POST /api/analyze`; Express calls the SDK. The browser never receives the Tracera token.
+
+| SDK field | Tracera API field |
+|---|---|
+| `transactionId` | `transaction_id` |
+| `transactionType` | `transaction_type` |
+| `sender` | `name_orig` |
+| `receiver` | `name_dest` |
+| `oldBalanceOrg` | `old_balance_org` |
+| `newBalanceOrig` | `new_balance_orig` |
+| `oldBalanceDest` | `old_balance_dest` |
+| `newBalanceDest` | `new_balance_dest` |
+
+`getRiskAssessment(transactionId)` retrieves an existing result from `GET /api/predictions/{transaction_id}`. It does not submit or re-analyze a transaction.
 
 ## Configure and authenticate
 
 The backend authenticates with an expiring signed bearer token; it does not implement API keys. Supply an existing token using `accessToken`, or use the SDK's `login` helper to obtain one. Tokens are held in memory by the client instance only.
 
-`baseURL` may be the backend origin (for example `http://127.0.0.1:8000`) or the API root ending in `/api`. The SDK uses the API routes under `/api`.
+`baseURL` may be the backend origin (for example `http://127.0.0.1:8001` for the local Tracera setup) or the API root ending in `/api`. The SDK uses the API routes under `/api`.
 
 ```js
 const TraceraAI = require("@hannajasmine/tracera-ai-sdk");

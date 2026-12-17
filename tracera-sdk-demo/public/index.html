@@ -189,7 +189,7 @@
               </div>
               <button id="refresh-alerts" class="icon-button" type="button" aria-label="Refresh open alerts">↻</button>
             </div>
-            <p class="panel-copy">Live records returned by Tracera's documented alerts endpoint.</p>
+            <p class="panel-copy">Live records returned by Tracera's <code>GET /api/alerts/</code> endpoint.</p>
             <div id="alerts-list" class="alerts-list" aria-live="polite">
               <p class="quiet-message">Loading open alerts…</p>
             </div>
@@ -209,7 +209,15 @@
 
           <div class="integration-note">
             <span class="note-icon">↗</span>
-            <p><strong>Integration boundary</strong>The SDK submits transactions and returns assessments. The application reads alert records separately from Tracera's documented REST endpoint.</p>
+            <p>
+              <strong>How this demo connects</strong>
+              The browser sends the form to this demo's <code>POST /api/analyze</code> route. Express calls
+              <code>TraceraAI.analyzeTransaction()</code> from <code>@hannajasmine/tracera-ai-sdk</code>,
+              which submits an authenticated request to Tracera FastAPI at
+              <code>POST /api/transactions/ingest</code>. Tracera stores and assesses the transaction,
+              then returns the real assessment. History and alerts are fetched separately from Tracera's
+              read endpoints.
+            </p>
           </div>
         </aside>
       </section>
