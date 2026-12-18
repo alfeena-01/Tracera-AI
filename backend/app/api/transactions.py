@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, joinedload
 
 from app.database.connection import SessionLocal, get_db
-from app.database.models import Alert, RiskAssessment, Transaction
+from app.database.models import Alert, DatasetUpload, RiskAssessment, Transaction
 from app.database.schemas import (
     RiskRead,
     SimulatorStart,
@@ -238,6 +238,8 @@ def _assessment_result(
     )
     result.update(
         overall_risk_score=scoring_result["risk_score"],
+        risk_level=scoring_result["risk_level"].lower(),
+        recommended_action=scoring_result["recommended_action"],
         risk_components=scoring_result["risk_components"],
         unavailable_components=scoring_result["unavailable_components"],
     )
@@ -278,7 +280,7 @@ def _save_assessment(
     else:
         for key, value in result.items():
             setattr(assessment, key, value)
-    if create_alert and result["risk_level"] == "high":
+    if create_alert and result["risk_level"] in {"high", "critical"}:
         _ensure_high_risk_alert(db, transaction, result["risk_level"])
     if commit:
         db.commit()
@@ -291,7 +293,7 @@ def _ensure_high_risk_alert(
     transaction: Transaction,
     risk_level: str,
 ) -> bool:
-    if risk_level != "high":
+    if risk_level not in {"high", "critical"}:
         return False
     existing_alert = db.scalar(
         select(Alert.id).where(Alert.transaction_id == transaction.id)
@@ -301,8 +303,12 @@ def _ensure_high_risk_alert(
     db.add(
         Alert(
             transaction_id=transaction.id,
-            title="High-risk transaction requires review",
-            severity="high",
+            title=(
+                "Critical-risk transaction requires review"
+                if risk_level == "critical"
+                else "High-risk transaction requires review"
+            ),
+            severity=risk_level,
         )
     )
     return True
@@ -423,14 +429,19 @@ async def shutdown_simulator() -> None:
 def list_transactions(
     q: str | None = None,
     transaction_type: str | None = None,
-    risk_level: str | None = Query(default=None, pattern="^(low|medium|high)$"),
+    risk_level: str | None = Query(default=None, pattern="^(low|medium|high|critical)$"),
     fraud_only: bool | None = None,
+    upload_id: int | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
     query = select(Transaction).options(joinedload(Transaction.risk_assessment))
+    if upload_id is not None:
+        if db.get(DatasetUpload, upload_id) is None:
+            raise HTTPException(status_code=404, detail="CSV upload not found.")
+        query = query.where(Transaction.dataset_upload_id == upload_id)
     if q:
         term = f"%{q.strip()}%"
         query = query.where(or_(
@@ -543,22 +554,30 @@ def get_simulator_status(
 @router.post("/analyze-batch")
 def analyze_historical_batch(
     limit: int = Query(default=100, ge=1, le=500),
+    upload_id: int | None = None,
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
     current_transaction = None
+    if upload_id is not None and db.get(DatasetUpload, upload_id) is None:
+        raise HTTPException(status_code=404, detail="CSV upload not found.")
+
+    pending_conditions = [Transaction.source == "csv", RiskAssessment.id.is_(None)]
+    if upload_id is not None:
+        pending_conditions.append(Transaction.dataset_upload_id == upload_id)
+
     try:
         transactions = db.scalars(
             select(Transaction)
             .outerjoin(RiskAssessment, RiskAssessment.transaction_id == Transaction.id)
-            .where(Transaction.source == "csv", RiskAssessment.id.is_(None))
+            .where(*pending_conditions)
             .order_by(Transaction.id)
             .limit(limit)
         ).all()
         pending_before = db.scalar(
             select(func.count(Transaction.id))
             .outerjoin(RiskAssessment, RiskAssessment.transaction_id == Transaction.id)
-            .where(Transaction.source == "csv", RiskAssessment.id.is_(None))
+            .where(*pending_conditions)
         ) or 0
         behavior_by_id = analyze_sender_behavior_batch(db, transactions)
         assessments = []
@@ -583,11 +602,21 @@ def analyze_historical_batch(
         pending_after = db.scalar(
             select(func.count(Transaction.id))
             .outerjoin(RiskAssessment, RiskAssessment.transaction_id == Transaction.id)
-            .where(Transaction.source == "csv", RiskAssessment.id.is_(None))
+            .where(*pending_conditions)
         ) or 0
+
+        if upload_id is not None:
+            upload = db.get(DatasetUpload, upload_id)
+            upload.assessed_count = upload.inserted - pending_after
+            upload.status = "completed" if pending_after == 0 else "processing"
         db.commit()
     except ModelUnavailableError as exc:
         db.rollback()
+        if upload_id is not None:
+            failed_upload = db.get(DatasetUpload, upload_id)
+            if failed_upload is not None:
+                failed_upload.status = "failed"
+                db.commit()
         raise HTTPException(
             status_code=503,
             detail={
@@ -605,6 +634,7 @@ def analyze_historical_batch(
         raise
 
     return {
+        "upload_id": upload_id,
         "analyzed": len(assessments),
         "pending_before": pending_before,
         "pending_after": pending_after,

@@ -129,7 +129,9 @@ Tracera AI combines multiple available intelligence signals into an overall tran
 
 When a component is unavailable, the remaining available weights are adjusted.
 
-The resulting score helps analysts prioritise activity for further review. It is not a confirmed fraud verdict.
+The overall score is categorized using the existing score bands: low below 30, medium from 30 to below 60, high from 60 to below 80, and critical at 80 or above. The separate fraud/legitimate model classification continues to use the trained model's calibrated decision threshold. A high or critical saved assessment opens an alert.
+
+The resulting score helps analysts prioritise activity for further review. It is not a confirmed fraud verdict, and ground-truth `isFraud` labels are not model input features.
 
 ### 05 — 🕸️ Account Network Intelligence
 

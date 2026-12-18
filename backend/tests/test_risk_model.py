@@ -61,6 +61,28 @@ def test_model_analysis_returns_probability_and_feature_explanations():
     assert "High-risk review threshold" in result["explanation"]
 
 
+def test_ground_truth_labels_do_not_change_model_prediction():
+    shared_features = {
+        "step": 3,
+        "transaction_type": "TRANSFER",
+        "amount": 1250.0,
+        "old_balance_org": 2000.0,
+        "new_balance_orig": 750.0,
+        "old_balance_dest": 20.0,
+        "new_balance_dest": 1270.0,
+        "label_known": True,
+    }
+    legitimate = Transaction(**shared_features, is_fraud=False)
+    ground_truth_fraud = Transaction(**shared_features, is_fraud=True)
+
+    legitimate_result = assess_transaction(legitimate)
+    fraud_result = assess_transaction(ground_truth_fraud)
+
+    assert fraud_result["fraud_probability"] == legitimate_result["fraud_probability"]
+    assert fraud_result["model_classification"] == legitimate_result["model_classification"]
+    assert fraud_result["risk_level"] == legitimate_result["risk_level"]
+
+
 def test_training_excludes_account_ids_and_flagged_fraud_from_features():
     assert "nameOrig" not in REQUIRED_COLUMNS
     assert "nameDest" not in REQUIRED_COLUMNS

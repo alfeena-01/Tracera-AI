@@ -1,48 +1,88 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import Alert, RiskAssessment, Transaction
+from app.database.models import Alert, DatasetUpload, RiskAssessment, Transaction
 from app.services.auth_security import require_roles
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 @router.get("/metrics")
-def dashboard_metrics(db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst", "investigator"))):
-    total = db.scalar(select(func.count(Transaction.id))) or 0
-    amount = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0.0))) or 0.0
+def dashboard_metrics(
+    upload_id: int | None = None,
+    db: Session = Depends(get_db),
+    _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
+):
+    if upload_id is None:
+        active_upload = db.scalar(
+            select(DatasetUpload)
+            .where(DatasetUpload.inserted > 0)
+            .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+            .limit(1)
+        )
+        if active_upload is None:
+            active_upload = db.scalar(
+                select(DatasetUpload).order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+            )
+    else:
+        active_upload = db.get(DatasetUpload, upload_id)
+        if active_upload is None:
+            raise HTTPException(status_code=404, detail="CSV upload not found.")
+
+    active_id = active_upload.id if active_upload else None
+    scope = [Transaction.dataset_upload_id == active_id] if active_id is not None else [Transaction.id == -1]
+
+    total = db.scalar(select(func.count(Transaction.id)).where(*scope)) or 0
+    amount = db.scalar(
+        select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(*scope)
+    ) or 0.0
     labeled_transactions = db.scalar(
-        select(func.count(Transaction.id)).where(Transaction.label_known.is_(True))
+        select(func.count(Transaction.id)).where(Transaction.label_known.is_(True), *scope)
     ) or 0
     fraud = db.scalar(
         select(func.count(Transaction.id)).where(
             Transaction.label_known.is_(True),
             Transaction.is_fraud.is_(True),
+            *scope,
         )
     ) or 0
     high_risk = db.scalar(
-        select(func.count(RiskAssessment.id)).where(RiskAssessment.risk_level == "high")
+        select(func.count(RiskAssessment.id))
+        .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
+        .where(RiskAssessment.risk_level.in_(("high", "critical")), *scope)
     ) or 0
-    open_alerts = db.scalar(select(func.count(Alert.id)).where(Alert.status == "open")) or 0
+    open_alerts = db.scalar(
+        select(func.count(Alert.id))
+        .join(Transaction, Alert.transaction_id == Transaction.id)
+        .where(Alert.status == "open", *scope)
+    ) or 0
     pending_assessments = db.scalar(
         select(func.count(Transaction.id))
         .outerjoin(RiskAssessment, RiskAssessment.transaction_id == Transaction.id)
-        .where(Transaction.source == "csv", RiskAssessment.id.is_(None))
+        .where(*scope, RiskAssessment.id.is_(None))
     ) or 0
     activity = db.execute(
         select(Transaction.step, func.count(Transaction.id), func.sum(Transaction.amount))
-        .where(Transaction.step.is_not(None))
+        .where(Transaction.step.is_not(None), *scope)
         .group_by(Transaction.step)
         .order_by(Transaction.step.desc())
         .limit(14)
     ).all()
     distribution = db.execute(
         select(RiskAssessment.risk_level, func.count(RiskAssessment.id))
+        .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
+        .where(*scope)
         .group_by(RiskAssessment.risk_level)
     ).all()
     return {
+        "upload": ({
+            "id": active_upload.id,
+            "filename": active_upload.filename,
+            "uploaded_at": active_upload.uploaded_at,
+            "status": active_upload.status,
+        } if active_upload else None),
         "total_transactions": total,
         "total_amount": round(amount, 2),
         "fraud_transactions": fraud,

@@ -38,6 +38,73 @@ def migrate_schema(bind=engine) -> None:
                 connection.exec_driver_sql(
                     "CREATE INDEX ix_transactions_source ON transactions (source)"
                 )
+        if "dataset_upload_id" not in columns:
+            with bind.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE transactions ADD COLUMN dataset_upload_id INTEGER"
+                )
+        if "ix_transactions_dataset_upload_id" not in indexes:
+            with bind.begin() as connection:
+                connection.exec_driver_sql(
+                    "CREATE INDEX ix_transactions_dataset_upload_id "
+                    "ON transactions (dataset_upload_id)"
+                )
+        # Existing CSV rows cannot be separated into their original files because
+        # the old schema did not retain upload identifiers. Preserve them together
+        # as one clearly labelled legacy dataset.
+        if "dataset_uploads" in tables:
+            with bind.begin() as connection:
+                legacy_count = connection.exec_driver_sql(
+                    "SELECT COUNT(*) FROM transactions "
+                    "WHERE source = 'csv' AND dataset_upload_id IS NULL"
+                ).scalar_one()
+                if legacy_count:
+                    connection.exec_driver_sql(
+                        """
+                        INSERT INTO dataset_uploads
+                            (filename, uploaded_at, rows_validated, inserted,
+                             duplicates_skipped, fraud_labels, assessed_count, status)
+                        SELECT
+                            'Legacy imports (before upload history)',
+                            CURRENT_TIMESTAMP,
+                            COUNT(*),
+                            COUNT(*),
+                            0,
+                            SUM(CASE WHEN label_known = 1 THEN 1 ELSE 0 END),
+                            0,
+                            'legacy'
+                        FROM transactions
+                        WHERE source = 'csv' AND dataset_upload_id IS NULL
+                        """
+                    )
+                    legacy_id = connection.exec_driver_sql(
+                        "SELECT MAX(id) FROM dataset_uploads"
+                    ).scalar_one()
+                    connection.exec_driver_sql(
+                        "UPDATE transactions SET dataset_upload_id = ? "
+                        "WHERE source = 'csv' AND dataset_upload_id IS NULL",
+                        (legacy_id,),
+                    )
+    if "dataset_uploads" in tables:
+        upload_columns = {
+            column["name"] for column in inspector.get_columns("dataset_uploads")
+        }
+        upload_indexes = {
+            index["name"] for index in inspector.get_indexes("dataset_uploads")
+        }
+        if "duplicate_of_upload_id" not in upload_columns:
+            with bind.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE dataset_uploads "
+                    "ADD COLUMN duplicate_of_upload_id INTEGER "
+                    "REFERENCES dataset_uploads(id) ON DELETE SET NULL"
+                )
+        if "ix_dataset_uploads_duplicate_of_upload_id" not in upload_indexes:
+            with bind.begin() as connection:
+                connection.exec_driver_sql(
+                    "CREATE INDEX ix_dataset_uploads_duplicate_of_upload_id "
+                    "ON dataset_uploads (duplicate_of_upload_id)"
+                )
     if "risk_assessments" not in tables:
         return
     assessment_columns = {

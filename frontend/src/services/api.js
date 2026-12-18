@@ -39,8 +39,9 @@ export const api = {
   login: (payload) => request("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
   register: (payload) => request("/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
   me: () => request("/auth/me"),
-  dashboard: () => request("/dashboard/metrics"),
-  datasetSummary: () => request("/dataset/summary"),
+  dashboard: (uploadId) => request(`/dashboard/metrics${queryString({ upload_id: uploadId })}`),
+  datasetSummary: (uploadId) => request(`/dataset/summary${queryString({ upload_id: uploadId })}`),
+  datasetUploads: () => request("/dataset/uploads"),
   uploadDataset: (file) => {
     const body = new FormData();
     body.append("file", file);
@@ -49,9 +50,10 @@ export const api = {
   transactions: (filters = {}) => request(`/transactions/${queryString(filters)}`),
   transaction: (id) => request(`/transactions/${id}`),
   analyze: (id) => request(`/transactions/${id}/analyze`, { method: "POST" }),
-  analyzeBatch: (limit = 100) => request(`/transactions/analyze-batch?limit=${limit}`, { method: "POST" }),
+  analyzeBatch: (limit = 100, uploadId) =>
+    request(`/transactions/analyze-batch${queryString({ limit, upload_id: uploadId })}`, { method: "POST" }),
   accountBehavior: (accountId) => request(`/accounts/${encodeURIComponent(accountId)}/behavior`),
-  alerts: (limit = 10) => request(`/alerts/?limit=${limit}`),
+  alerts: (limit = 10, uploadId) => request(`/alerts/${queryString({ limit, upload_id: uploadId })}`),
   updateAlert: (id, status) => request(`/alerts/${id}?status=${encodeURIComponent(status)}`, { method: "PATCH" }),
   liveTransactions: (limit = 10) => request(`/transactions/live?limit=${limit}`),
   network: (accountId, depth = 1) => request(`/accounts/${encodeURIComponent(accountId)}/network?depth=${depth}`),

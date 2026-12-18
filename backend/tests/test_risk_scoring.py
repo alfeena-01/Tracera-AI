@@ -123,6 +123,7 @@ def test_api_aggregates_anomaly_and_exposes_unavailable_components(monkeypatch):
     )
 
     assert result["overall_risk_score"] == 45
+    assert result["risk_level"] == "medium"
     assert result["fraud_probability"] == 0.2
     assert result["anomaly_score"] == 0.8
     assert result["anomaly_detected"] is True
@@ -181,4 +182,5 @@ def test_api_excludes_unavailable_anomaly_signal(monkeypatch):
     assert result["anomaly_detected"] is None
     assert result["risk_components"]["anomaly_score"] is None
     assert result["overall_risk_score"] == 20
+    assert result["risk_level"] == "low"
     assert "anomaly_score" in result["unavailable_components"]

@@ -33,11 +33,13 @@ def build_client(monkeypatch=None):
             transactions_api,
             "assess_transaction",
             lambda transaction: {
-                "fraud_probability": 0.9,
+                "fraud_probability": 0.7,
                 "anomaly_score": 0.9,
                 "graph_risk": 0.0,
-                "overall_risk_score": 90.0,
+                "overall_risk_score": 70.0,
                 "risk_level": "high",
+                "model_classification": "fraud",
+                "classification_threshold": 0.5,
                 "explanation": "Test assessment.",
                 "recommended_action": "Escalate for analyst review",
                 "model_version": "test-model-v1",
@@ -60,10 +62,17 @@ def test_dataset_transaction_risk_case_report_workflow(monkeypatch):
     )
     assert uploaded.status_code == 200
     assert uploaded.json()["inserted"] == 2
-    assert client.post(
+    repeated_upload = client.post(
         "/api/dataset/upload",
         files={"file": ("sample.csv", csv_content, "text/csv")},
-    ).json()["duplicates_skipped"] == 2
+    ).json()
+    assert repeated_upload["status"] == "duplicates_only"
+    assert repeated_upload["inserted"] == 0
+    assert repeated_upload["duplicates_skipped"] == 2
+    assert repeated_upload["duplicate_of_upload"] == {
+        "id": uploaded.json()["upload_id"],
+        "filename": "sample.csv",
+    }
 
     rows = client.get("/api/transactions/", params={"q": "tx-001"}).json()
     assert len(rows) == 1
@@ -446,6 +455,7 @@ def test_transaction_source_migration_preserves_existing_rows():
         )
 
     migrate_schema(legacy_engine)
+    migrate_schema(legacy_engine)
 
     with legacy_engine.connect() as connection:
         source = connection.exec_driver_sql(
@@ -675,8 +685,8 @@ def test_chat_resolves_typed_dataset_transaction_ids(monkeypatch):
     assert found.status_code == 200
     assert found.json()["used_transaction_context"] is True
     assert "AMLNET2-00050000" in found.json()["reply"]
-    assert "90.0" in found.json()["reply"]
-    assert "0.9" in found.json()["reply"]
+    assert "70.0" in found.json()["reply"]
+    assert "0.7" in found.json()["reply"]
     assert "Test assessment" in found.json()["reply"]
 
     spoofed_context = client.post(
@@ -691,7 +701,7 @@ def test_chat_resolves_typed_dataset_transaction_ids(monkeypatch):
         },
     )
     assert spoofed_context.json()["used_transaction_context"] is True
-    assert "90.0" in spoofed_context.json()["reply"]
+    assert "70.0" in spoofed_context.json()["reply"]
     assert "999" not in spoofed_context.json()["reply"]
 
     unverified_context = client.post(
@@ -793,6 +803,456 @@ def test_chat_answers_general_questions_without_calling_ollama(monkeypatch):
     assert response.json()["used_transaction_context"] is False
     assert "Isolation Forest" in response.json()["reply"]
     assert response.json()["provider"] == "local-knowledge"
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_csv_uploads_are_isolated_in_history_dashboard_and_batch_analysis(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+
+    first = client.post(
+        "/api/dataset/upload",
+        files={"file": (
+            "bank-a.csv",
+            "transactionId,type,amount,nameOrig,nameDest,isFraud,step\n"
+            "bank-a-1,TRANSFER,100,a,b,1,1\n"
+            "bank-a-2,PAYMENT,20,c,d,0,2\n",
+            "text/csv",
+        )},
+    ).json()
+    second = client.post(
+        "/api/dataset/upload",
+        files={"file": (
+            "bank-b.csv",
+            "transactionId,type,amount,nameOrig,nameDest,isFraud,step\n"
+            "bank-b-1,CASH_OUT,500,e,f,1,3\n",
+            "text/csv",
+        )},
+    ).json()
+
+    assert first["upload_id"] != second["upload_id"]
+    assert client.get("/api/dataset/uploads").status_code == 200
+
+    first_metrics = client.get(
+        "/api/dashboard/metrics", params={"upload_id": first["upload_id"]}
+    ).json()
+    second_metrics = client.get(
+        "/api/dashboard/metrics", params={"upload_id": second["upload_id"]}
+    ).json()
+    assert first_metrics["total_transactions"] == 2
+    assert first_metrics["fraud_transactions"] == 1
+    assert second_metrics["total_transactions"] == 1
+    assert second_metrics["fraud_transactions"] == 1
+    latest_metrics = client.get("/api/dashboard/metrics").json()
+    assert latest_metrics["upload"]["id"] == second["upload_id"]
+    assert latest_metrics["total_transactions"] == 1
+
+    first_rows = client.get(
+        "/api/transactions/", params={"upload_id": first["upload_id"]}
+    ).json()
+    second_rows = client.get(
+        "/api/transactions/", params={"upload_id": second["upload_id"]}
+    ).json()
+    assert {row["transaction_id"] for row in first_rows} == {"bank-a-1", "bank-a-2"}
+    assert {row["transaction_id"] for row in second_rows} == {"bank-b-1"}
+
+    analyzed = client.post(
+        "/api/transactions/analyze-batch",
+        params={"upload_id": first["upload_id"], "limit": 500},
+    ).json()
+    assert analyzed["analyzed"] == 2
+    assert analyzed["pending_after"] == 0
+    assert client.get(
+        "/api/alerts/", params={"upload_id": first["upload_id"]}
+    ).json()
+    assert client.get(
+        "/api/alerts/", params={"upload_id": second["upload_id"]}
+    ).json() == []
+
+    history = client.get("/api/dataset/uploads").json()
+    assert len(history) == 2
+    first_history = next(item for item in history if item["id"] == first["upload_id"])
+    assert first_history["assessed_count"] == 2
+    assert first_history["status"] == "completed"
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_schema_migration_groups_existing_csv_rows_as_legacy_upload():
+    legacy_engine = create_engine("sqlite://")
+    with legacy_engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE transactions (id INTEGER PRIMARY KEY, transaction_id VARCHAR(128), "
+            "source VARCHAR(24) NOT NULL DEFAULT 'csv', label_known BOOLEAN NOT NULL DEFAULT 0, "
+            "is_fraud BOOLEAN NOT NULL DEFAULT 0)"
+        )
+        connection.exec_driver_sql("CREATE TABLE risk_assessments (id INTEGER PRIMARY KEY)")
+        connection.exec_driver_sql(
+            "CREATE TABLE dataset_uploads ("
+            "id INTEGER PRIMARY KEY, filename VARCHAR(255), uploaded_at DATETIME, "
+            "rows_validated INTEGER, inserted INTEGER, duplicates_skipped INTEGER, "
+            "fraud_labels INTEGER, assessed_count INTEGER, status VARCHAR(24))"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO transactions (id, transaction_id, source, label_known, is_fraud) "
+            "VALUES (1, 'old-csv-1', 'csv', 1, 1)"
+        )
+
+    migrate_schema(legacy_engine)
+    with legacy_engine.connect() as connection:
+        upload = connection.exec_driver_sql(
+            "SELECT filename, inserted, fraud_labels, status FROM dataset_uploads"
+        ).one()
+        linked_upload_id = connection.exec_driver_sql(
+            "SELECT dataset_upload_id FROM transactions WHERE id = 1"
+        ).scalar_one()
+        upload_columns = {
+            row[1]
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info(dataset_uploads)"
+            ).all()
+        }
+    assert upload.filename == "Legacy imports (before upload history)"
+    assert upload.inserted == 1
+    assert upload.fraud_labels == 1
+    assert upload.status == "legacy"
+    assert linked_upload_id is not None
+    assert "duplicate_of_upload_id" in upload_columns
+    legacy_engine.dispose()
+
+
+def test_saved_assessments_are_returned_with_combined_score_and_category(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+    upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "assessed.csv",
+                "transactionId,type,amount,nameOrig,nameDest,isFraud\n"
+                "assessed-normal,PAYMENT,125,sender-a,receiver-a,0\n"
+                "assessed-fraud,TRANSFER,125,sender-b,receiver-b,1\n",
+                "text/csv",
+            )
+        },
+    ).json()
+
+    batch = client.post(
+        "/api/transactions/analyze-batch",
+        params={"upload_id": upload["upload_id"]},
+    )
+    rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": upload["upload_id"]},
+    ).json()
+
+    assert batch.status_code == 200
+    assert batch.json()["analyzed"] == 2
+    assert len(rows) == 2
+    assert {row["label_known"] for row in rows} == {True}
+    assert {row["is_fraud"] for row in rows} == {False, True}
+    for row in rows:
+        assessment = row["risk_assessment"]
+        assert assessment["model_classification"] == "fraud"
+        assert assessment["fraud_probability"] == 0.7
+        assert assessment["overall_risk_score"] == 70
+        assert assessment["risk_level"] == "high"
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_transactions_without_saved_assessments_are_reported_as_unassessed(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+    upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "partially-assessed.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "assessed-first,PAYMENT,10,sender-a,receiver-a\n"
+                "pending-second,PAYMENT,20,sender-b,receiver-b\n",
+                "text/csv",
+            )
+        },
+    ).json()
+    client.post(
+        "/api/transactions/analyze-batch",
+        params={"upload_id": upload["upload_id"], "limit": 1},
+    )
+
+    rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": upload["upload_id"]},
+    ).json()
+    by_ref = {row["transaction_id"]: row for row in rows}
+
+    assert by_ref["assessed-first"]["risk_assessment"]["risk_level"] == "high"
+    assert by_ref["assessed-first"]["risk_assessment"]["overall_risk_score"] == 70
+    assert by_ref["pending-second"]["risk_assessment"] is None
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_low_assessments_create_no_alert_and_upload_scopes_stay_isolated(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+
+    def assess_by_amount(transaction):
+        probability = 0.7 if transaction.amount >= 100 else 0.2
+        return {
+            "fraud_probability": probability,
+            "anomaly_score": 0.0,
+            "graph_risk": 0.0,
+            "overall_risk_score": probability * 100,
+            "risk_level": "high" if probability >= 0.5 else "low",
+            "model_classification": "fraud" if probability >= 0.5 else "legitimate",
+            "classification_threshold": 0.5,
+            "explanation": "Deterministic test assessment.",
+            "recommended_action": "Review supporting context",
+            "model_version": "test-model-v1",
+        }
+
+    monkeypatch.setattr(transactions_api, "assess_transaction", assess_by_amount)
+    high_upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "high-risk.csv",
+                "transactionId,type,amount,nameOrig,nameDest,isFraud\n"
+                "upload-high,TRANSFER,1000,sender-a,receiver-a,1\n",
+                "text/csv",
+            )
+        },
+    ).json()
+    low_upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "low-risk.csv",
+                "transactionId,type,amount,nameOrig,nameDest,isFraud\n"
+                "upload-low,PAYMENT,10,sender-b,receiver-b,0\n",
+                "text/csv",
+            )
+        },
+    ).json()
+
+    for upload in (high_upload, low_upload):
+        response = client.post(
+            "/api/transactions/analyze-batch",
+            params={"upload_id": upload["upload_id"]},
+        )
+        assert response.status_code == 200
+
+    high_id = high_upload["upload_id"]
+    low_id = low_upload["upload_id"]
+    high_metrics = client.get(
+        "/api/dashboard/metrics", params={"upload_id": high_id}
+    ).json()
+    low_metrics = client.get(
+        "/api/dashboard/metrics", params={"upload_id": low_id}
+    ).json()
+    high_alerts = client.get(
+        "/api/alerts/", params={"upload_id": high_id}
+    ).json()
+    low_alerts = client.get(
+        "/api/alerts/", params={"upload_id": low_id}
+    ).json()
+    history = {
+        item["id"]: item for item in client.get("/api/dataset/uploads").json()
+    }
+
+    assert high_metrics["high_risk_transactions"] == 1
+    assert high_metrics["open_alerts"] == 1
+    assert low_metrics["high_risk_transactions"] == 0
+    assert low_metrics["open_alerts"] == 0
+    assert [alert["transaction_ref"] for alert in high_alerts] == ["upload-high"]
+    assert low_alerts == []
+    assert history[high_id]["high_risk_count"] == 1
+    assert history[high_id]["open_alert_count"] == 1
+    assert history[low_id]["high_risk_count"] == 0
+    assert history[low_id]["open_alert_count"] == 0
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_critical_combined_score_creates_alert_and_is_counted_as_high_risk(monkeypatch):
+    client, test_engine = build_client()
+    monkeypatch.setattr(
+        transactions_api,
+        "assess_transaction",
+        lambda _transaction: {
+            "fraud_probability": 0.9,
+            "anomaly_score": 0.0,
+            "graph_risk": 0.0,
+            "overall_risk_score": 90.0,
+            "risk_level": "high",
+            "model_classification": "fraud",
+            "classification_threshold": 0.5,
+            "explanation": "Deterministic critical test assessment.",
+            "recommended_action": "Escalate for analyst review",
+            "model_version": "test-model-v1",
+        },
+    )
+    upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "critical.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "critical-transaction,TRANSFER,1000,sender,receiver\n",
+                "text/csv",
+            )
+        },
+    ).json()
+
+    client.post(
+        "/api/transactions/analyze-batch",
+        params={"upload_id": upload["upload_id"]},
+    )
+    rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": upload["upload_id"], "risk_level": "critical"},
+    ).json()
+    alerts = client.get(
+        "/api/alerts/", params={"upload_id": upload["upload_id"]}
+    ).json()
+    metrics = client.get(
+        "/api/dashboard/metrics", params={"upload_id": upload["upload_id"]}
+    ).json()
+
+    assert rows[0]["risk_assessment"]["overall_risk_score"] == 90
+    assert rows[0]["risk_assessment"]["risk_level"] == "critical"
+    assert alerts[0]["severity"] == "critical"
+    assert metrics["high_risk_transactions"] == 1
+    assert metrics["open_alerts"] == 1
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_duplicate_only_upload_links_original_without_copying_transactions_or_alerts(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+    csv_content = (
+        "transactionId,type,amount,nameOrig,nameDest,isFraud\n"
+        "original-transaction,TRANSFER,1000,sender,receiver,1\n"
+    )
+    original = client.post(
+        "/api/dataset/upload",
+        files={"file": ("original.csv", csv_content, "text/csv")},
+    ).json()
+    assessed = client.post(
+        "/api/transactions/analyze-batch",
+        params={"upload_id": original["upload_id"]},
+    )
+    duplicate = client.post(
+        "/api/dataset/upload",
+        files={"file": ("repeated.csv", csv_content, "text/csv")},
+    ).json()
+
+    original_rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": original["upload_id"]},
+    ).json()
+    duplicate_rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": duplicate["upload_id"]},
+    ).json()
+    original_alerts = client.get(
+        "/api/alerts/", params={"upload_id": original["upload_id"]}
+    ).json()
+    duplicate_alerts = client.get(
+        "/api/alerts/", params={"upload_id": duplicate["upload_id"]}
+    ).json()
+    history = {
+        item["id"]: item for item in client.get("/api/dataset/uploads").json()
+    }
+
+    assert assessed.status_code == 200
+    assert duplicate["status"] == "duplicates_only"
+    assert duplicate["inserted"] == 0
+    assert duplicate["duplicates_skipped"] == 1
+    assert duplicate["duplicate_of_upload"] == {
+        "id": original["upload_id"],
+        "filename": "original.csv",
+    }
+    assert len(original_rows) == 1
+    assert original_rows[0]["risk_assessment"] is not None
+    assert duplicate_rows == []
+    assert len(original_alerts) == 1
+    assert duplicate_alerts == []
+    assert history[duplicate["upload_id"]]["duplicate_of_upload"] == {
+        "id": original["upload_id"],
+        "filename": "original.csv",
+    }
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
+def test_duplicate_only_upload_with_transactions_from_multiple_uploads_has_no_source_link():
+    client, test_engine = build_client()
+
+    first = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "first-source.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "source-one,PAYMENT,10,sender-a,receiver-a\n",
+                "text/csv",
+            )
+        },
+    ).json()
+    second = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "second-source.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "source-two,PAYMENT,20,sender-b,receiver-b\n",
+                "text/csv",
+            )
+        },
+    ).json()
+    duplicate = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "combined-duplicate.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "source-one,PAYMENT,10,sender-a,receiver-a\n"
+                "source-two,PAYMENT,20,sender-b,receiver-b\n",
+                "text/csv",
+            )
+        },
+    ).json()
+
+    assert first["upload_id"] != second["upload_id"]
+    assert duplicate["status"] == "duplicates_only"
+    assert duplicate["inserted"] == 0
+    assert duplicate["duplicate_of_upload_id"] is None
+    assert duplicate["duplicate_of_upload"] is None
+    assert client.get(
+        "/api/transactions/",
+        params={"upload_id": duplicate["upload_id"]},
+    ).json() == []
 
     client.close()
     test_engine.dispose()

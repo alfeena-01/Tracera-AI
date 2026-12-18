@@ -10,6 +10,25 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class DatasetUpload(Base):
+    __tablename__ = "dataset_uploads"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    rows_validated: Mapped[int] = mapped_column(Integer, default=0)
+    inserted: Mapped[int] = mapped_column(Integer, default=0)
+    duplicates_skipped: Mapped[int] = mapped_column(Integer, default=0)
+    fraud_labels: Mapped[int] = mapped_column(Integer, default=0)
+    assessed_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(24), default="uploaded", index=True)
+    duplicate_of_upload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_uploads.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    transactions: Mapped[list["Transaction"]] = relationship(back_populates="dataset_upload")
+
+
 class Transaction(Base):
     __tablename__ = "transactions"
 
@@ -33,7 +52,11 @@ class Transaction(Base):
     source: Mapped[str] = mapped_column(
         String(24), default="csv", server_default="csv", nullable=False, index=True
     )
+    dataset_upload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_uploads.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
+    dataset_upload: Mapped[DatasetUpload | None] = relationship(back_populates="transactions")
     risk_assessment: Mapped["RiskAssessment | None"] = relationship(
         back_populates="transaction", cascade="all, delete-orphan", uselist=False
     )

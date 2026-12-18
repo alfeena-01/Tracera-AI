@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./services/api.js";
 import TraceraChatbot from "./components/TraceraChatbot.jsx";
 import traceraMark from "./assets/tracera-mark.jpeg";
+import DuplicateOnlyUploadNotice from "./components/DuplicateOnlyUploadNotice.js";
+import TransactionAssessmentCell from "./components/TransactionAssessmentCell.js";
 import { percentage } from "./utils/format.js";
 
 const navigationByRole = {
@@ -163,7 +165,7 @@ function ActivityChart({ data = [] }) {
 }
 
 function RiskDistribution({ data = [] }) {
-  const values = ["high", "medium", "low"].map((level) => ({
+  const values = ["critical", "high", "medium", "low"].map((level) => ({
     level,
     count: data.find((item) => item.risk_level === level)?.count || 0,
   }));
@@ -181,7 +183,7 @@ function RiskDistribution({ data = [] }) {
   );
 }
 
-function DashboardPage({ user }) {
+function DashboardPage({ user, selectedUploadId }) {
   const [metrics, setMetrics] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [liveTransactions, setLiveTransactions] = useState([]);
@@ -194,8 +196,8 @@ function DashboardPage({ user }) {
     async function refresh() {
       try {
         const [nextMetrics, nextAlerts, nextTransactions] = await Promise.all([
-          api.dashboard(),
-          api.alerts(5),
+          api.dashboard(selectedUploadId),
+          api.alerts(5, selectedUploadId),
           api.liveTransactions(5),
         ]);
         if (active) {
@@ -217,7 +219,7 @@ function DashboardPage({ user }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [refreshKey]);
+  }, [refreshKey, selectedUploadId]);
 
   async function updateAlert(alertId, status) {
     try {
@@ -234,7 +236,10 @@ function DashboardPage({ user }) {
         action={<button className="button secondary" onClick={() => setRefreshKey((key) => key + 1)}>Refresh now</button>} />
       <Message loading={loading} error={error}>
         {metrics && <>
-          <p className="muted small live-updated">Auto-refreshes every 5 seconds{updatedAt ? ` · Updated ${displayDate(updatedAt)}` : ""}</p>
+          <p className="muted small live-updated">
+            Showing {metrics.upload?.filename || "no CSV dataset selected"} · Auto-refreshes every 5 seconds
+            {updatedAt ? ` · Updated ${displayDate(updatedAt)}` : ""}
+          </p>
           <div className="stat-grid">
             <StatCard label="Total transactions" value={metrics.total_transactions.toLocaleString()} caption={`${amount(metrics.total_amount)} total value`} />
             <StatCard
@@ -292,7 +297,7 @@ function DashboardPage({ user }) {
   );
 }
 
-function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
+function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploadId, onUploadSelected }) {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -301,6 +306,8 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [uploads, setUploads] = useState([]);
+  const [duplicateUpload, setDuplicateUpload] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -314,12 +321,16 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
       transaction_type: type,
       risk_level: riskLevel,
       fraud_only: fraudOnly === "true" ? true : fraudOnly === "false" ? false : undefined,
+      upload_id: selectedUploadId,
       limit: 50,
     })
       .then(setRows).catch((reason) => setError(reason.message)).finally(() => setLoading(false));
-    api.datasetSummary().then(setSummary).catch((reason) => setError(reason.message));
+    api.datasetSummary(selectedUploadId).then(setSummary).catch((reason) => setError(reason.message));
   };
-  useEffect(() => { loadRows(); }, [query, type, riskLevel, fraudOnly]);
+  useEffect(() => { loadRows(); }, [query, type, riskLevel, fraudOnly, selectedUploadId]);
+  useEffect(() => {
+    api.datasetUploads().then(setUploads).catch((reason) => setError(reason.message));
+  }, [selectedUploadId]);
   useEffect(() => {
     if (!selected) return;
     api.transaction(selected).then(setDetail).catch((reason) => setError(reason.message));
@@ -329,29 +340,80 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+
     setUploading(true);
     setError("");
     setNotice("");
+    setDuplicateUpload(null);
+
+    let uploadResult = null;
+    let analyzed = 0;
+    let pending = null;
+    let analysisError = "";
+
     try {
-      const result = await api.uploadDataset(file);
-      setNotice(`${result.inserted.toLocaleString()} rows imported; ${result.duplicates_skipped.toLocaleString()} duplicates skipped.`);
-      if (result.inserted > 0) {
-        let analyzed = 0;
-        let pending = result.inserted;
-        while (pending > 0) {
-          setNotice(`${result.inserted.toLocaleString()} rows imported; ${result.duplicates_skipped.toLocaleString()} duplicates skipped. Analyzing pending records… ${analyzed} assessed.`);
-          const batch = await api.analyzeBatch(500);
+      uploadResult = await api.uploadDataset(file);
+      setDuplicateUpload(
+        uploadResult.status === "duplicates_only"
+          ? { ...uploadResult, id: uploadResult.upload_id }
+          : null,
+      );
+      onUploadSelected?.(uploadResult.upload_id);
+
+      setNotice(
+        `${uploadResult.inserted.toLocaleString()} rows imported; ` +
+        `${uploadResult.duplicates_skipped.toLocaleString()} duplicates skipped.`
+      );
+
+      if (uploadResult.inserted > 0) {
+        let previousPending = null;
+        while (true) {
+          const batch = await api.analyzeBatch(500, uploadResult.upload_id);
           analyzed += batch.analyzed || 0;
-          pending = batch.pending_after || 0;
-          if (!batch.analyzed) break;
+          pending = batch.pending_after;
+
+          setNotice(
+            `${uploadResult.filename}: ${analyzed.toLocaleString()} assessed; ` +
+            `${Number(pending).toLocaleString()} remaining in this upload.`
+          );
+
+          if (pending === 0) break;
+          if (
+            !batch.analyzed ||
+            (previousPending !== null && pending >= previousPending)
+          ) {
+            analysisError = "Analysis stopped because the pending count did not decrease.";
+            break;
+          }
+          previousPending = pending;
         }
-        setNotice(`${result.inserted.toLocaleString()} rows imported; ${result.duplicates_skipped.toLocaleString()} duplicates skipped. ${analyzed.toLocaleString()} newly assessed.`);
       }
-      loadRows();
+
+      if (pending === 0 || pending === null) {
+        setNotice(
+          `${uploadResult.filename}: ${uploadResult.inserted.toLocaleString()} imported, ` +
+          `${analyzed.toLocaleString()} assessed, ` +
+          `${uploadResult.duplicates_skipped.toLocaleString()} duplicates skipped.`
+        );
+      } else if (!analysisError) {
+        analysisError = `${pending.toLocaleString()} transactions remain pending in this upload.`;
+      }
     } catch (reason) {
-      setError(reason.message);
+      analysisError = typeof reason.message === "string" ? reason.message : "Dataset processing failed.";
     } finally {
+      try {
+        const nextUploads = await api.datasetUploads();
+        setUploads(nextUploads);
+      } catch (refreshError) {
+        setError(refreshError.message);
+      }
       setUploading(false);
+    }
+
+    if (analysisError) {
+      setError(
+        `Upload ${uploadResult ? "saved" : "failed"}. Analysis status: ${analysisError}`
+      );
     }
   }
 
@@ -361,18 +423,60 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
     onTransactionSelected?.(null);
   }
 
+  const selectedUpload = uploads.find((upload) => upload.id === selectedUploadId)
+    || (duplicateUpload?.id === selectedUploadId ? duplicateUpload : null);
+
   return (
     <section>
       <PageTitle eyebrow="MONITORING" title={user?.role === "investigator" ? "Transaction review" : "Transaction monitoring"} detail={user?.role === "investigator" ? "Review imported transactions, risk assessments, and evidence." : "Search, review, and import PaySim-compatible transaction data."}
         action={["admin", "analyst"].includes(user?.role) ? <label className={`button primary upload-button ${uploading ? "disabled" : ""}`}>{uploading ? "Uploading…" : "Upload CSV"}<input type="file" accept=".csv,text/csv" disabled={uploading} onChange={uploadFile} /></label> : null} />
-      {summary && <div className="summary-strip"><span><strong>{summary.total_transactions.toLocaleString()}</strong> records</span><span><strong>{amount(summary.total_amount)}</strong> total amount</span><span><strong>{summary.fraud_transactions.toLocaleString()}</strong> fraud labels</span></div>}
+      {summary && <div className="summary-strip"><span><strong>{summary.total_transactions.toLocaleString()}</strong> records in selected CSV</span><span><strong>{amount(summary.total_amount)}</strong> total amount</span><span><strong>{summary.fraud_transactions.toLocaleString()}</strong> fraud labels</span></div>}
       {notice && <div className="notice" role="status">{notice}</div>}
+      <DuplicateOnlyUploadNotice
+        upload={selectedUpload}
+        onSelectUpload={(uploadId) => onUploadSelected?.(uploadId)}
+      />
       {error && <div className="message error-message" role="alert">{error}</div>}
+      <article className="panel table-panel">
+        <div className="panel-heading">
+          <div><h2>Past CSV uploads</h2><p>Select an upload to view only its transactions and results.</p></div>
+        </div>
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>CSV file</th><th>Uploaded</th><th>Imported</th><th>Total value</th><th>Assessed</th><th>Fraud</th><th>High risk</th><th>Open alerts</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {uploads.map((upload) => (
+                <tr key={upload.id}>
+                  <td className="mono">{upload.filename}</td>
+                  <td>{displayDate(upload.uploaded_at)}</td>
+                  <td>{upload.inserted.toLocaleString()}</td>
+                  <td>{amount(upload.total_amount)}</td>
+                  <td>{upload.assessed_count.toLocaleString()} / {upload.inserted.toLocaleString()}</td>
+                  <td>{upload.fraud_labels.toLocaleString()}</td>
+                  <td>{upload.high_risk_count.toLocaleString()}</td>
+                  <td>{upload.open_alert_count.toLocaleString()}</td>
+                  <td><span className={`status-pill ${upload.status === "completed" ? "success" : upload.status === "failed" ? "danger" : "neutral"}`}>{upload.status}</span></td>
+                  <td>
+                    <button
+                      className="button secondary"
+                      disabled={selectedUploadId === upload.id}
+                      onClick={() => onUploadSelected?.(upload.id)}
+                    >
+                      {selectedUploadId === upload.id ? "Selected" : "View"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!uploads.length && <tr><td colSpan="10">No CSV uploads yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </article>
       <div className="panel table-panel">
         <div className="filters">
           <label className="search-field"><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Transaction or account ID" /></label>
           <label className="select-field"><span>Type</span><select value={type} onChange={(event) => setType(event.target.value)}><option value="">All types</option><option>TRANSFER</option><option>CASH_OUT</option><option>PAYMENT</option><option>CASH_IN</option><option>DEBIT</option></select></label>
-          <label className="select-field"><span>Risk</span><select value={riskLevel} onChange={(event) => setRiskLevel(event.target.value)}><option value="">All risk levels</option><option value="high">High risk</option><option value="medium">Medium risk</option><option value="low">Low risk</option></select></label>
+          <label className="select-field"><span>Risk</span><select value={riskLevel} onChange={(event) => setRiskLevel(event.target.value)}><option value="">All risk levels</option><option value="critical">Critical risk</option><option value="high">High risk</option><option value="medium">Medium risk</option><option value="low">Low risk</option></select></label>
           <label className="select-field"><span>Ground-truth label</span><select value={fraudOnly} onChange={(event) => setFraudOnly(event.target.value)}><option value="">All labels</option><option value="true">Fraud only</option><option value="false">Legitimate only</option></select></label>
           <span className="row-count">{rows.length} shown · up to 50</span>
         </div>
@@ -382,7 +486,7 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected }) {
               <td className="mono">{row.transaction_id}</td><td><span className="type-pill">{row.transaction_type}</span></td><td>{amount(row.amount)}</td>
               <td className="mono truncate">{row.name_orig || "—"}</td><td className="mono truncate">{row.name_dest || "—"}</td>
               <td><span className={`status-pill ${row.label_known && row.is_fraud ? "danger" : "neutral"}`}>{row.label_known ? row.is_fraud ? "Fraud" : "Legitimate" : "Unknown"}</span></td>
-              <td><span className={`status-pill ${row.risk_assessment?.model_classification === "fraud" ? "danger" : "neutral"}`}>{row.risk_assessment ? row.risk_assessment.model_classification === "fraud" ? "Likely fraudulent" : row.risk_assessment.model_classification === "legitimate" ? "Likely legitimate" : "Unavailable" : "Not assessed"}</span></td><td className="arrow">›</td>
+              <td><TransactionAssessmentCell assessment={row.risk_assessment} /></td><td className="arrow">›</td>
             </tr>)}</tbody>
           </table></div>
           {!rows.length && <div className="empty-state">No transactions found. Upload a CSV to get started.</div>}
@@ -1165,6 +1269,7 @@ export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
   const [riskTransaction, setRiskTransaction] = useState("");
   const [chatTransactionId, setChatTransactionId] = useState("");
+  const [selectedUploadId, setSelectedUploadId] = useState(null);
   const [logoData, setLogoData] = useState("");
   useEffect(() => {
     if (!sessionStorage.getItem("tracera_access_token")) { setAuthChecked(true); return; }
@@ -1173,6 +1278,18 @@ export default function App() {
       setActivePage(nextUser.role === "investigator" ? "dashboard" : "dashboard");
     }).catch(() => sessionStorage.removeItem("tracera_access_token")).finally(() => setAuthChecked(true));
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api.datasetUploads().then((uploads) => {
+      if (!active) return;
+      const preferred = uploads.find((upload) => upload.inserted > 0) || uploads[0];
+      setSelectedUploadId((current) => current ?? preferred?.id ?? null);
+    }).catch(() => {
+      // The dashboard can still load if upload history is unavailable.
+    });
+    return () => { active = false; };
+  }, [user]);
   if (!authChecked) return <div className="auth-loading">Loading secure workspace…</div>;
   if (!user) return <AuthenticationPage onAuthenticated={setUser} />;
   const navigation = navigationByRole[user.role] || [];
@@ -1211,8 +1328,8 @@ export default function App() {
             <div className="message error-message" role="alert">Access denied. This page is not available for your role.</div>
           ) : (
             <>
-              {activePage === "dashboard" && <DashboardPage user={user} />}
-              {activePage === "transactions" && <TransactionsPage goToRisk={openRisk} user={user} onTransactionSelected={setChatTransactionId} />}
+              {activePage === "dashboard" && <DashboardPage user={user} selectedUploadId={selectedUploadId} />}
+              {activePage === "transactions" && <TransactionsPage goToRisk={openRisk} user={user} onTransactionSelected={setChatTransactionId} selectedUploadId={selectedUploadId} onUploadSelected={setSelectedUploadId} />}
               {activePage === "risk" && <RiskPage initialTransaction={riskTransaction} onTransactionSelected={setChatTransactionId} />}
               {activePage === "network" && <NetworkPage />}
               {activePage === "cases" && <CasesPage user={user} />}
