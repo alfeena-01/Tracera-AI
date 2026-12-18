@@ -10,6 +10,7 @@ const starterQuestions = [
 
 export default function TraceraChatbot({
   apiUrl = DEFAULT_API,
+  uploadId = null,
   transactionContext = null,
   comparisonTransactions = [],
   title = 'Tracera AI Assistant'
@@ -46,6 +47,7 @@ export default function TraceraChatbot({
         body: JSON.stringify({
           message: question,
           history: messages.slice(-10),
+          upload_id: uploadId,
           transaction_context: transactionContext || (transactionId ? { transaction_id: transactionId } : null),
           comparison_context: comparisonTransactions
         })

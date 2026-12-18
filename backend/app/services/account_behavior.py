@@ -3,7 +3,7 @@ from statistics import median
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from app.database.models import Transaction
+from app.database.models import Transaction, dataset_upload_transactions
 
 MINIMUM_ACCOUNT_HISTORY = 5
 MAXIMUM_BEHAVIOR_SAMPLE = 1000
@@ -15,6 +15,7 @@ def analyze_sender_behavior(
     account_id: str | None,
     amount: float,
     current_transaction_pk: int | None = None,
+    user_id: int | None = None,
 ) -> dict:
     if not account_id:
         return {
@@ -25,7 +26,10 @@ def analyze_sender_behavior(
             "findings": [],
         }
 
-    query = select(Transaction).where(Transaction.name_orig == account_id)
+    query = select(Transaction).where(
+        Transaction.name_orig == account_id,
+        Transaction.user_id == user_id,
+    )
     if current_transaction_pk is not None:
         query = query.where(Transaction.id < current_transaction_pk)
     history = db.scalars(
@@ -54,6 +58,7 @@ def analyze_sender_behavior_batch(
             select(
                 Transaction.id.label("target_id"),
                 Transaction.name_orig.label("sender_id"),
+                Transaction.user_id.label("user_id"),
             )
             .where(Transaction.id.in_([item.id for item in targets]))
             .subquery()
@@ -74,6 +79,9 @@ def analyze_sender_behavior_batch(
                 and_(
                     Transaction.name_orig == target_transactions.c.sender_id,
                     Transaction.id < target_transactions.c.target_id,
+                    Transaction.user_id.is_not_distinct_from(
+                        target_transactions.c.user_id
+                    ),
                 ),
             )
             .subquery()
@@ -139,7 +147,21 @@ def _analyze_sender_amounts(history_amounts: list[float], amount: float) -> dict
     }
 
 
-def summarize_account_behavior(db: Session, account_id: str) -> dict:
+def summarize_account_behavior(
+    db: Session,
+    account_id: str,
+    user_id: int | None = None,
+    upload_id: int | None = None,
+) -> dict:
+    scope = [Transaction.user_id == user_id]
+    if upload_id is not None:
+        scope.append(
+            Transaction.id.in_(
+                select(dataset_upload_transactions.c.transaction_id).where(
+                    dataset_upload_transactions.c.dataset_upload_id == upload_id
+                )
+            )
+        )
     outgoing_count, outgoing_total, outgoing_average, outgoing_minimum, outgoing_maximum = (
         db.execute(
             select(
@@ -148,24 +170,36 @@ def summarize_account_behavior(db: Session, account_id: str) -> dict:
                 func.avg(Transaction.amount),
                 func.min(Transaction.amount),
                 func.max(Transaction.amount),
-            ).where(Transaction.name_orig == account_id)
+            ).where(
+                Transaction.name_orig == account_id,
+                *scope,
+            )
         ).one()
     )
     incoming_count, incoming_total = db.execute(
         select(
             func.count(Transaction.id),
             func.coalesce(func.sum(Transaction.amount), 0.0),
-        ).where(Transaction.name_dest == account_id)
+        ).where(
+            Transaction.name_dest == account_id,
+            *scope,
+        )
     ).one()
     types = db.execute(
         select(Transaction.transaction_type, func.count(Transaction.id))
-        .where(Transaction.name_orig == account_id)
+        .where(
+            Transaction.name_orig == account_id,
+            *scope,
+        )
         .group_by(Transaction.transaction_type)
         .order_by(func.count(Transaction.id).desc())
     ).all()
     recent = db.scalars(
         select(Transaction)
-        .where((Transaction.name_orig == account_id) | (Transaction.name_dest == account_id))
+        .where(
+            ((Transaction.name_orig == account_id) | (Transaction.name_dest == account_id)),
+            *scope,
+        )
         .order_by(Transaction.id.desc())
         .limit(20)
     ).all()
@@ -190,7 +224,7 @@ def summarize_account_behavior(db: Session, account_id: str) -> dict:
         },
         "recent_transactions": [
             {
-                "transaction_id": item.transaction_id,
+                "transaction_id": item.public_transaction_id,
                 "direction": "outgoing" if item.name_orig == account_id else "incoming",
                 "amount": float(item.amount),
                 "transaction_type": item.transaction_type,

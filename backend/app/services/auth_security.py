@@ -80,7 +80,11 @@ def identity_user_id(identity: object) -> int | None:
 def require_roles(*allowed_roles: str):
     def dependency(request: Request, db: Session = Depends(get_db)):
         if getattr(request.app.state, "auth_disabled", False):
-            return {"sub": "test", "role": "admin"}
+            return getattr(
+                request.app.state,
+                "test_identity",
+                {"sub": "test", "role": "admin"},
+            )
         identity = getattr(request.state, "identity", None)
         user_id = identity_user_id(identity)
         if user_id is None:

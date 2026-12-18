@@ -6,14 +6,24 @@ from collections.abc import Iterator
 from typing import BinaryIO
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.connection import get_db
-from app.database.models import Alert, DatasetUpload, RiskAssessment, Transaction
-from app.services.auth_security import require_roles
+from app.database.models import (
+    Alert,
+    DatasetUpload,
+    RiskAssessment,
+    Transaction,
+    dataset_upload_transactions,
+)
+from app.services.auth_security import identity_user_id, require_roles
+from app.services.transaction_ownership import (
+    find_owned_transactions,
+    storage_transaction_ids,
+)
 
 router = APIRouter(prefix="/dataset", tags=["dataset"])
 
@@ -98,30 +108,55 @@ def _records(file: BinaryIO, upload_key: str, dataset_upload_id: int | None = No
         text.detach()
 
 
-def _insert_batch(db: Session, rows: list[dict]) -> tuple[int, int]:
-    batch_ids: set[str] = set()
+def _insert_batch(
+    db: Session,
+    upload: DatasetUpload,
+    rows: list[dict],
+    user_id: int | None,
+    seen_ids: set[str],
+) -> tuple[int, int, int, int]:
     unique_rows = []
     duplicate_count = 0
     for row in rows:
-        if row["transaction_id"] in batch_ids:
+        if row["transaction_id"] in seen_ids:
             duplicate_count += 1
         else:
-            batch_ids.add(row["transaction_id"])
+            seen_ids.add(row["transaction_id"])
             unique_rows.append(row)
-    existing = set(db.scalars(
-        select(Transaction.transaction_id).where(Transaction.transaction_id.in_(batch_ids))
-    ).all())
-    new_rows = [row for row in unique_rows if row["transaction_id"] not in existing]
-    duplicate_count += len(unique_rows) - len(new_rows)
-    if new_rows:
-        db.execute(insert(Transaction), new_rows)
-    return len(new_rows), duplicate_count
+    batch_ids = {row["transaction_id"] for row in unique_rows}
+    existing = find_owned_transactions(db, user_id, batch_ids)
+    storage_ids = storage_transaction_ids(db, user_id, batch_ids - existing.keys())
+    members = []
+    new_count = 0
+    reused_count = 0
+    for row in unique_rows:
+        external_id = row["transaction_id"]
+        transaction = existing.get(external_id)
+        if transaction is None:
+            transaction = Transaction(
+                **{
+                    **row,
+                    "transaction_id": storage_ids[external_id],
+                    "external_transaction_id": external_id,
+                    "user_id": user_id,
+                }
+            )
+            db.add(transaction)
+            new_count += 1
+        else:
+            reused_count += 1
+        members.append(transaction)
+    db.flush()
+    upload.transactions.extend(members)
+    db.flush()
+    return new_count, len(members), duplicate_count, reused_count
 
 
 def _find_duplicate_source_upload_id(
     db: Session,
     file: BinaryIO,
     upload_key: str,
+    user_id: int | None,
 ) -> int | None:
     source_upload_ids: set[int] = set()
     unresolved_transaction = False
@@ -131,18 +166,11 @@ def _find_duplicate_source_upload_id(
         nonlocal unresolved_transaction
         if not ids:
             return
-        rows = db.execute(
-            select(Transaction.transaction_id, Transaction.dataset_upload_id).where(
-                Transaction.transaction_id.in_(ids)
-            )
-        ).all()
-        sources_by_transaction = {
-            transaction_id: source_id
-            for transaction_id, source_id in rows
-        }
-        if sources_by_transaction.keys() != ids:
+        transactions = find_owned_transactions(db, user_id, ids)
+        if transactions.keys() != ids:
             unresolved_transaction = True
-        for source_id in sources_by_transaction.values():
+        for transaction in transactions.values():
+            source_id = transaction.dataset_upload_id
             if source_id is None:
                 unresolved_transaction = True
             else:
@@ -158,7 +186,12 @@ def _find_duplicate_source_upload_id(
     if unresolved_transaction or len(source_upload_ids) != 1:
         return None
 
-    source_upload = db.get(DatasetUpload, next(iter(source_upload_ids)))
+    source_upload = db.scalar(
+        select(DatasetUpload).where(
+            DatasetUpload.id == next(iter(source_upload_ids)),
+            DatasetUpload.user_id == user_id,
+        )
+    )
     if source_upload is None or source_upload.status == "legacy" or not source_upload.inserted:
         return None
     return source_upload.id
@@ -191,33 +224,51 @@ def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get_db), 
         raise HTTPException(status_code=422, detail="CSV contains no transaction rows.")
 
     upload = DatasetUpload(
+        user_id=identity_user_id(_identity),
         filename=file.filename[:255],
         rows_validated=validated_rows,
         status="processing",
     )
     batch: list[dict] = []
+    seen_ids: set[str] = set()
     inserted = 0
+    included_count = 0
     duplicate_count = 0
+    reused_count = 0
     try:
         db.add(upload)
         db.flush()
         for row in _records(file.file, upload_key, upload.id):
             batch.append(row)
             if len(batch) == BATCH_SIZE:
-                added, duplicates = _insert_batch(db, batch)
+                added, included, duplicates, reused = _insert_batch(
+                    db, upload, batch, upload.user_id, seen_ids
+                )
                 inserted += added
+                included_count += included
                 duplicate_count += duplicates
+                reused_count += reused
                 batch.clear()
         if batch:
-            added, duplicates = _insert_batch(db, batch)
+            added, included, duplicates, reused = _insert_batch(
+                db, upload, batch, upload.user_id, seen_ids
+            )
             inserted += added
+            included_count += included
             duplicate_count += duplicates
+            reused_count += reused
 
         upload.inserted = inserted
+        upload.included_count = included_count
         upload.duplicates_skipped = duplicate_count
         upload.fraud_labels = db.scalar(
-            select(func.count(Transaction.id)).where(
-                Transaction.dataset_upload_id == upload.id,
+            select(func.count(Transaction.id))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(
+                dataset_upload_transactions.c.dataset_upload_id == upload.id,
                 Transaction.label_known.is_(True),
                 Transaction.is_fraud.is_(True),
             )
@@ -225,8 +276,17 @@ def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get_db), 
         upload.status = "uploaded" if inserted else "duplicates_only"
         if upload.status == "duplicates_only":
             upload.duplicate_of_upload_id = _find_duplicate_source_upload_id(
-                db, file.file, upload_key
+                db, file.file, upload_key, upload.user_id
             )
+        upload.assessed_count = db.scalar(
+            select(func.count(RiskAssessment.id))
+            .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(dataset_upload_transactions.c.dataset_upload_id == upload.id)
+        ) or 0
         db.commit()
     except (HTTPException, SQLAlchemyError):
         db.rollback()
@@ -242,6 +302,8 @@ def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get_db), 
         "filename": upload.filename,
         "rows_validated": validated_rows,
         "inserted": inserted,
+        "included_count": included_count,
+        "reused_count": reused_count,
         "duplicates_skipped": duplicate_count,
         "fraud_labels": upload.fraud_labels,
         "status": upload.status,
@@ -266,8 +328,11 @@ def list_dataset_uploads(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
+    user_id = identity_user_id(_identity)
     uploads = db.scalars(
-        select(DatasetUpload).order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+        select(DatasetUpload)
+        .where(DatasetUpload.user_id == user_id)
+        .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
     ).all()
     uploads_by_id = {upload.id: upload for upload in uploads}
     results = []
@@ -275,27 +340,42 @@ def list_dataset_uploads(
         assessed = db.scalar(
             select(func.count(RiskAssessment.id))
             .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
-            .where(Transaction.dataset_upload_id == upload.id)
-        ) or 0
-        pending = max(upload.inserted - assessed, 0)
-        total_amount = db.scalar(
-            select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
-                Transaction.dataset_upload_id == upload.id
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
             )
+            .where(dataset_upload_transactions.c.dataset_upload_id == upload.id)
+        ) or 0
+        pending = max(upload.included_count - assessed, 0)
+        total_amount = db.scalar(
+            select(func.coalesce(func.sum(Transaction.amount), 0.0))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(dataset_upload_transactions.c.dataset_upload_id == upload.id)
         ) or 0.0
         high_risk = db.scalar(
             select(func.count(RiskAssessment.id))
             .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
             .where(
-                Transaction.dataset_upload_id == upload.id,
+                dataset_upload_transactions.c.dataset_upload_id == upload.id,
                 RiskAssessment.risk_level.in_(("high", "critical")),
             )
         ) or 0
         open_alerts = db.scalar(
             select(func.count(Alert.id))
             .join(Transaction, Alert.transaction_id == Transaction.id)
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
             .where(
-                Transaction.dataset_upload_id == upload.id,
+                dataset_upload_transactions.c.dataset_upload_id == upload.id,
                 Alert.status == "open",
             )
         ) or 0
@@ -305,6 +385,7 @@ def list_dataset_uploads(
             "uploaded_at": upload.uploaded_at,
             "rows_validated": upload.rows_validated,
             "inserted": upload.inserted,
+            "included_count": upload.included_count,
             "duplicates_skipped": upload.duplicates_skipped,
             "fraud_labels": upload.fraud_labels,
             "duplicate_of_upload_id": (
@@ -325,7 +406,7 @@ def list_dataset_uploads(
             "status": (
                 "failed" if upload.status == "failed" else
                 "completed" if upload.inserted and pending == 0 else
-                "processing" if pending else upload.status
+                "processing" if upload.inserted and pending else upload.status
             ),
         })
     return results
@@ -337,31 +418,64 @@ def dataset_summary(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
-    query = select(Transaction)
-    if upload_id is not None:
-        if db.get(DatasetUpload, upload_id) is None:
-            raise HTTPException(status_code=404, detail="CSV upload not found.")
-        query = query.where(Transaction.dataset_upload_id == upload_id)
+    user_id = identity_user_id(_identity)
+    if upload_id is None:
+        upload = db.scalar(
+            select(DatasetUpload)
+            .where(DatasetUpload.user_id == user_id)
+            .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+            .limit(1)
+        )
+        upload_id = upload.id if upload else None
+    elif db.scalar(
+        select(DatasetUpload.id).where(
+            DatasetUpload.id == upload_id,
+            DatasetUpload.user_id == user_id,
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="CSV upload not found.")
 
-    scoped = query.subquery()
-    total = db.scalar(select(func.count()).select_from(scoped)) or 0
-    labeled = db.scalar(
-        select(func.count(Transaction.id)).where(
-            Transaction.label_known.is_(True),
-            *([Transaction.dataset_upload_id == upload_id] if upload_id is not None else []),
-        )
-    ) or 0
-    fraud_count = db.scalar(
-        select(func.count(Transaction.id)).where(
-            Transaction.label_known.is_(True),
-            Transaction.is_fraud.is_(True),
-            *([Transaction.dataset_upload_id == upload_id] if upload_id is not None else []),
-        )
-    ) or 0
-    amount_query = select(func.coalesce(func.sum(Transaction.amount), 0.0))
-    if upload_id is not None:
-        amount_query = amount_query.where(Transaction.dataset_upload_id == upload_id)
-    amount_total = db.scalar(amount_query) or 0.0
+    if upload_id is None:
+        total = labeled = fraud_count = 0
+        amount_total = 0.0
+    else:
+        membership = dataset_upload_transactions.c.dataset_upload_id == upload_id
+        total = db.scalar(
+            select(func.count(Transaction.id))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(membership)
+        ) or 0
+        labeled = db.scalar(
+            select(func.count(Transaction.id))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(membership, Transaction.label_known.is_(True))
+        ) or 0
+        fraud_count = db.scalar(
+            select(func.count(Transaction.id))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(
+                membership,
+                Transaction.label_known.is_(True),
+                Transaction.is_fraud.is_(True),
+            )
+        ) or 0
+        amount_total = db.scalar(
+            select(func.coalesce(func.sum(Transaction.amount), 0.0))
+            .join(
+                dataset_upload_transactions,
+                dataset_upload_transactions.c.transaction_id == Transaction.id,
+            )
+            .where(membership)
+        ) or 0.0
     return {
         "total_transactions": total,
         "labeled_transactions": labeled,

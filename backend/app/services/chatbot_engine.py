@@ -51,6 +51,7 @@ Rules:
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[dict[str, str]] = Field(default_factory=list, max_length=12)
+    upload_id: int | None = Field(default=None, ge=1)
     transaction_context: dict[str, Any] | None = None
     comparison_context: list[dict[str, Any]] = Field(default_factory=list, max_length=2)
 
@@ -146,14 +147,6 @@ def _general_topic_answer(message: str) -> str | None:
             "Investigation Cases let authorised analysts create a case, optionally link a "
             "transaction, set priority and status, and add notes. They help track human review; "
             "creating a case does not change a model result or confirm fraud."
-        )
-
-    if re.search(r"\b(?:security intelligence|security events?|phishing|device change|login security)\b", question):
-        return (
-            "Security Intelligence assesses submitted login, URL, device-change, and "
-            "transaction-security events with rule-based detectors. URL checks use heuristics "
-            "rather than a live threat-intelligence feed; device checks need a baseline or an "
-            "explicit new-device signal. Results are decision support, not live bank monitoring."
         )
 
     if re.search(r"\b(?:risk score|risk level|risk analysis|risk assessment)\b", question):

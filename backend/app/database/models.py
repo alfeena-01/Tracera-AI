@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Table, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
@@ -10,10 +10,19 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+dataset_upload_transactions = Table(
+    "dataset_upload_transactions",
+    Base.metadata,
+    Column("dataset_upload_id", ForeignKey("dataset_uploads.id", ondelete="CASCADE"), primary_key=True),
+    Column("transaction_id", ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
 class DatasetUpload(Base):
     __tablename__ = "dataset_uploads"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     filename: Mapped[str] = mapped_column(String(255))
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
     rows_validated: Mapped[int] = mapped_column(Integer, default=0)
@@ -21,12 +30,20 @@ class DatasetUpload(Base):
     duplicates_skipped: Mapped[int] = mapped_column(Integer, default=0)
     fraud_labels: Mapped[int] = mapped_column(Integer, default=0)
     assessed_count: Mapped[int] = mapped_column(Integer, default=0)
+    included_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(24), default="uploaded", index=True)
     duplicate_of_upload_id: Mapped[int | None] = mapped_column(
         ForeignKey("dataset_uploads.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
-    transactions: Mapped[list["Transaction"]] = relationship(back_populates="dataset_upload")
+    transactions: Mapped[list["Transaction"]] = relationship(
+        secondary=dataset_upload_transactions,
+        back_populates="uploads",
+    )
+    created_transactions: Mapped[list["Transaction"]] = relationship(
+        back_populates="dataset_upload",
+        foreign_keys="Transaction.dataset_upload_id",
+    )
 
 
 class Transaction(Base):
@@ -34,6 +51,8 @@ class Transaction(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     transaction_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    external_transaction_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     step: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     transaction_type: Mapped[str] = mapped_column(String(32), index=True)
     amount: Mapped[float] = mapped_column(Float)
@@ -56,11 +75,22 @@ class Transaction(Base):
         ForeignKey("dataset_uploads.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
-    dataset_upload: Mapped[DatasetUpload | None] = relationship(back_populates="transactions")
+    dataset_upload: Mapped[DatasetUpload | None] = relationship(
+        back_populates="created_transactions",
+        foreign_keys=[dataset_upload_id],
+    )
+    uploads: Mapped[list[DatasetUpload]] = relationship(
+        secondary=dataset_upload_transactions,
+        back_populates="transactions",
+    )
     risk_assessment: Mapped["RiskAssessment | None"] = relationship(
         back_populates="transaction", cascade="all, delete-orphan", uselist=False
     )
     alerts: Mapped[list["Alert"]] = relationship(back_populates="transaction")
+
+    @property
+    def public_transaction_id(self) -> str:
+        return self.external_transaction_id or self.transaction_id
 
 
 class RiskAssessment(Base):
@@ -123,6 +153,7 @@ class InvestigationCase(Base):
     __tablename__ = "investigation_cases"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     case_number: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     transaction_id: Mapped[int | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True, index=True
@@ -143,6 +174,7 @@ class InvestigationReport(Base):
     __tablename__ = "investigation_reports"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     case_id: Mapped[int | None] = mapped_column(
         ForeignKey("investigation_cases.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -175,65 +207,3 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(24), default="analyst")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-
-class SecurityEvent(Base):
-    __tablename__ = "security_events"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    client_event_id: Mapped[str] = mapped_column(
-        String(128), unique=True, index=True
-    )
-    event_type: Mapped[str] = mapped_column(String(32), index=True)
-    account_id: Mapped[str | None] = mapped_column(
-        String(128), nullable=True, index=True
-    )
-    related_transaction_ref: Mapped[str | None] = mapped_column(
-        String(128), nullable=True, index=True
-    )
-    occurred_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, index=True
-    )
-    source: Mapped[str] = mapped_column(
-        String(32), default="api", server_default="api"
-    )
-    payload: Mapped[dict] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now
-    )
-
-
-class SecurityAssessment(Base):
-    __tablename__ = "security_assessments"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    security_event_id: Mapped[int] = mapped_column(
-        ForeignKey("security_events.id", ondelete="CASCADE"),
-        unique=True,
-        index=True,
-    )
-    transaction_id: Mapped[int | None] = mapped_column(
-        ForeignKey("transactions.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
-    assessment_status: Mapped[str] = mapped_column(
-        String(24), default="unavailable", index=True
-    )
-    overall_score: Mapped[float | None] = mapped_column(
-        Float, nullable=True
-    )
-    risk_level: Mapped[str] = mapped_column(
-        String(16), default="unknown", index=True
-    )
-    coverage: Mapped[dict] = mapped_column(JSON, default=dict)
-    detector_results: Mapped[dict] = mapped_column(JSON, default=dict)
-    evidence: Mapped[list] = mapped_column(JSON, default=list)
-    recommended_action: Mapped[str] = mapped_column(
-        String(255), default="Collect additional security evidence."
-    )
-    engine_version: Mapped[str] = mapped_column(
-        String(64), default="member3-rules-v1"
-    )
-    assessed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now
-    )

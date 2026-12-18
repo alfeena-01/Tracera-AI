@@ -160,20 +160,7 @@ Turn suspicious activity into organised investigation records.
 - Record investigation notes.
 - Review case information through the analyst workspace.
 
-### 07 — 🛡️ Security Intelligence
-
-A dedicated workspace for reviewing security-related events.
-
-The prototype supports assessment of submitted events involving:
-
-- Login security.
-- Phishing-related reports.
-- Device changes.
-- Transaction security.
-
-These features support analyst review of security events. They do not represent a fully integrated, automatically monitored banking security infrastructure.
-
-### 08 — 💬 Tracera AI Assistant
+### 07 — 💬 Tracera AI Assistant
 
 An integrated assistant helps analysts understand platform information and investigate transaction records.
 
@@ -185,11 +172,10 @@ It supports questions involving:
 - Transaction amounts and account details.
 - Account-network information.
 - Investigation workflows.
-- Security events.
 
 The assistant uses available transaction information when responding to transaction-specific questions. It is a decision-support tool, not an independent fraud-verification system.
 
-### 09 — 🔐 Role-Based Access Control
+### 08 — 🔐 Role-Based Access Control
 
 Tracera AI supports role-based access for different workspace responsibilities.
 
@@ -223,8 +209,6 @@ flowchart TB
     F --> I["Risk Analysis"]
     F --> J["Account Network Intelligence"]
     F --> K["AI Assistant"]
-    F --> L["Security Intelligence"]
-
     D --> M["Transaction & Case Management"]
 
     G --> N["SQLAlchemy / SQLite"]

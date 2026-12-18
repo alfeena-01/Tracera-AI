@@ -17,7 +17,9 @@ class TransactionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    transaction_id: str
+    transaction_id: str = Field(
+        validation_alias=AliasChoices("public_transaction_id", "transaction_id")
+    )
     step: int | None
     transaction_type: str
     amount: float
@@ -197,111 +199,3 @@ class ReportRead(BaseModel):
     title: str
     content: str
     created_at: datetime
-from typing import Literal
-
-
-class SecurityDeviceInfo(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    device_type: str | None = Field(default=None, max_length=80)
-    os: str | None = Field(default=None, max_length=80)
-    browser: str | None = Field(default=None, max_length=80)
-    screen_resolution: str | None = Field(default=None, max_length=40)
-
-
-class SecurityEventCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    client_event_id: str = Field(min_length=1, max_length=128)
-    event_type: Literal[
-        "login",
-        "url_check",
-        "device_change",
-        "transaction_security",
-    ]
-
-    account_id: str | None = Field(default=None, max_length=128)
-    related_transaction_ref: str | None = Field(
-        default=None, max_length=128
-    )
-    occurred_at: datetime | None = None
-
-    url: str | None = Field(default=None, max_length=2048)
-
-    amount: float | None = Field(
-        default=None, ge=0, allow_inf_nan=False
-    )
-    merchant: str | None = Field(default=None, max_length=200)
-
-    failed_login_attempts: int | None = Field(
-        default=None, ge=0, le=1000
-    )
-    password_reset_attempts: int | None = Field(
-        default=None, ge=0, le=1000
-    )
-
-    new_device: bool | None = None
-    unusual_time: bool | None = None
-    unusual_location: bool | None = None
-    profile_changed: bool | None = None
-
-    device: SecurityDeviceInfo | None = None
-
-    @field_validator("client_event_id")
-    @classmethod
-    def validate_event_id(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Event ID must not be blank.")
-        return cleaned
-
-    @field_validator("account_id", "related_transaction_ref", "merchant")
-    @classmethod
-    def normalize_optional_text(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        cleaned = value.strip()
-        return cleaned or None
-
-    @field_validator("occurred_at")
-    @classmethod
-    def normalize_event_timestamp(
-        cls, value: datetime | None
-    ) -> datetime | None:
-        if value is None:
-            return None
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc)
-
-
-class SecurityEventRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    client_event_id: str
-    event_type: str
-    account_id: str | None
-    related_transaction_ref: str | None
-    occurred_at: datetime
-    source: str
-    created_at: datetime
-
-
-class SecurityAssessmentRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    security_event_id: int
-    transaction_id: int | None
-    assessment_status: str
-    overall_score: float | None
-    risk_level: str
-    coverage: dict
-    detector_results: dict
-    evidence: list
-    recommended_action: str
-    engine_version: str
-    assessed_at: datetime
-
-

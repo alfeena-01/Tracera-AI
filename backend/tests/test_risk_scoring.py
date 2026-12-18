@@ -85,7 +85,7 @@ def test_api_aggregates_anomaly_and_exposes_unavailable_components(monkeypatch):
     monkeypatch.setattr(
         transactions_api,
         "_get_anomaly_model",
-        lambda _db, _transaction_id: object(),
+        lambda _db, _transaction_id, _user_id: object(),
     )
     monkeypatch.setattr(
         transactions_api,
@@ -111,6 +111,8 @@ def test_api_aggregates_anomaly_and_exposes_unavailable_components(monkeypatch):
         SimpleNamespace(
             id=3,
             transaction_id="tx-api",
+            public_transaction_id="tx-api",
+            user_id=None,
             step=None,
             transaction_type="TRANSFER",
             old_balance_org=None,
@@ -150,7 +152,7 @@ def test_api_excludes_unavailable_anomaly_signal(monkeypatch):
     monkeypatch.setattr(
         transactions_api,
         "_get_anomaly_model",
-        lambda _db, _transaction_id: None,
+        lambda _db, _transaction_id, _user_id: None,
     )
     monkeypatch.setattr(
         transactions_api,
@@ -167,6 +169,8 @@ def test_api_excludes_unavailable_anomaly_signal(monkeypatch):
         SimpleNamespace(
             id=3,
             transaction_id="tx-no-anomaly-model",
+            public_transaction_id="tx-no-anomaly-model",
+            user_id=None,
             step=None,
             transaction_type="TRANSFER",
             old_balance_org=None,

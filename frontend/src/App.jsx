@@ -4,6 +4,7 @@ import { api } from "./services/api.js";
 import TraceraChatbot from "./components/TraceraChatbot.jsx";
 import traceraMark from "./assets/tracera-mark.jpeg";
 import DuplicateOnlyUploadNotice from "./components/DuplicateOnlyUploadNotice.js";
+import DatasetUploadHistory from "./components/DatasetUploadHistory.js";
 import TransactionAssessmentCell from "./components/TransactionAssessmentCell.js";
 import { percentage } from "./utils/format.js";
 
@@ -15,7 +16,6 @@ const navigationByRole = {
     { id: "network", label: "Account Network", mark: "AN" },
     { id: "cases", label: "Investigation Cases", mark: "IC" },
     { id: "reports", label: "Investigation Reports", mark: "IR" },
-    { id: "security", label: "Security Intelligence", mark: "SI" },
   ],
   analyst: [
     { id: "dashboard", label: "Dashboard", mark: "OV" },
@@ -23,7 +23,6 @@ const navigationByRole = {
     { id: "risk", label: "Risk Analysis", mark: "RA" },
     { id: "network", label: "Account Network", mark: "AN" },
     { id: "cases", label: "Investigation Cases", mark: "IC" },
-    { id: "security", label: "Security Intelligence", mark: "SI" },
   ],
   investigator: [
     { id: "dashboard", label: "Investigation Dashboard", mark: "OV" },
@@ -193,6 +192,8 @@ function DashboardPage({ user, selectedUploadId }) {
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     let active = true;
+    setMetrics(null);
+    setLoading(true);
     async function refresh() {
       try {
         const [nextMetrics, nextAlerts, nextTransactions] = await Promise.all([
@@ -312,10 +313,12 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [showUploads, setShowUploads] = useState(false);
 
   const loadRows = () => {
     setLoading(true);
     setError("");
+    setSummary(null);
     api.transactions({
       q: query,
       transaction_type: type,
@@ -361,11 +364,12 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
       onUploadSelected?.(uploadResult.upload_id);
 
       setNotice(
-        `${uploadResult.inserted.toLocaleString()} rows imported; ` +
+        `${uploadResult.inserted.toLocaleString()} new records created; ` +
+        `${uploadResult.reused_count.toLocaleString()} existing records reused; ` +
         `${uploadResult.duplicates_skipped.toLocaleString()} duplicates skipped.`
       );
 
-      if (uploadResult.inserted > 0) {
+      if (uploadResult.included_count > 0) {
         let previousPending = null;
         while (true) {
           const batch = await api.analyzeBatch(500, uploadResult.upload_id);
@@ -391,7 +395,8 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
 
       if (pending === 0 || pending === null) {
         setNotice(
-          `${uploadResult.filename}: ${uploadResult.inserted.toLocaleString()} imported, ` +
+          `${uploadResult.filename}: ${uploadResult.inserted.toLocaleString()} new records, ` +
+          `${uploadResult.reused_count.toLocaleString()} reused, ` +
           `${analyzed.toLocaleString()} assessed, ` +
           `${uploadResult.duplicates_skipped.toLocaleString()} duplicates skipped.`
         );
@@ -404,6 +409,7 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
       try {
         const nextUploads = await api.datasetUploads();
         setUploads(nextUploads);
+        setShowUploads(false);
       } catch (refreshError) {
         setError(refreshError.message);
       }
@@ -429,49 +435,25 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
   return (
     <section>
       <PageTitle eyebrow="MONITORING" title={user?.role === "investigator" ? "Transaction review" : "Transaction monitoring"} detail={user?.role === "investigator" ? "Review imported transactions, risk assessments, and evidence." : "Search, review, and import PaySim-compatible transaction data."}
-        action={["admin", "analyst"].includes(user?.role) ? <label className={`button primary upload-button ${uploading ? "disabled" : ""}`}>{uploading ? "Uploading…" : "Upload CSV"}<input type="file" accept=".csv,text/csv" disabled={uploading} onChange={uploadFile} /></label> : null} />
+        action={<div className="monitoring-actions">
+          {uploads.length > 0 && <button className="button secondary" onClick={() => setShowUploads((visible) => !visible)}>{showUploads ? "Hide datasets" : "Switch dataset"}</button>}
+          {["admin", "analyst"].includes(user?.role) && <label className={`button primary upload-button ${uploading ? "disabled" : ""}`}>{uploading ? "Uploading…" : "Upload CSV"}<input type="file" accept=".csv,text/csv" disabled={uploading} onChange={uploadFile} /></label>}
+        </div>} />
       {summary && <div className="summary-strip"><span><strong>{summary.total_transactions.toLocaleString()}</strong> records in selected CSV</span><span><strong>{amount(summary.total_amount)}</strong> total amount</span><span><strong>{summary.fraud_transactions.toLocaleString()}</strong> fraud labels</span></div>}
       {notice && <div className="notice" role="status">{notice}</div>}
       <DuplicateOnlyUploadNotice
         upload={selectedUpload}
-        onSelectUpload={(uploadId) => onUploadSelected?.(uploadId)}
+        onSelectUpload={(uploadId) => { onUploadSelected?.(uploadId); setShowUploads(false); }}
       />
       {error && <div className="message error-message" role="alert">{error}</div>}
-      <article className="panel table-panel">
-        <div className="panel-heading">
-          <div><h2>Past CSV uploads</h2><p>Select an upload to view only its transactions and results.</p></div>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>CSV file</th><th>Uploaded</th><th>Imported</th><th>Total value</th><th>Assessed</th><th>Fraud</th><th>High risk</th><th>Open alerts</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {uploads.map((upload) => (
-                <tr key={upload.id}>
-                  <td className="mono">{upload.filename}</td>
-                  <td>{displayDate(upload.uploaded_at)}</td>
-                  <td>{upload.inserted.toLocaleString()}</td>
-                  <td>{amount(upload.total_amount)}</td>
-                  <td>{upload.assessed_count.toLocaleString()} / {upload.inserted.toLocaleString()}</td>
-                  <td>{upload.fraud_labels.toLocaleString()}</td>
-                  <td>{upload.high_risk_count.toLocaleString()}</td>
-                  <td>{upload.open_alert_count.toLocaleString()}</td>
-                  <td><span className={`status-pill ${upload.status === "completed" ? "success" : upload.status === "failed" ? "danger" : "neutral"}`}>{upload.status}</span></td>
-                  <td>
-                    <button
-                      className="button secondary"
-                      disabled={selectedUploadId === upload.id}
-                      onClick={() => onUploadSelected?.(upload.id)}
-                    >
-                      {selectedUploadId === upload.id ? "Selected" : "View"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!uploads.length && <tr><td colSpan="10">No CSV uploads yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </article>
+      <DatasetUploadHistory
+        visible={showUploads}
+        uploads={uploads}
+        selectedUploadId={selectedUploadId}
+        formatAmount={amount}
+        formatDate={displayDate}
+        onSelectUpload={(uploadId) => { onUploadSelected?.(uploadId); setShowUploads(false); }}
+      />
       <div className="panel table-panel">
         <div className="filters">
           <label className="search-field"><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Transaction or account ID" /></label>
@@ -506,7 +488,7 @@ function TransactionsPage({ goToRisk, user, onTransactionSelected, selectedUploa
   );
 }
 
-function RiskPage({ initialTransaction, onTransactionSelected }) {
+function RiskPage({ initialTransaction, onTransactionSelected, selectedUploadId }) {
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState("");
   const [risk, setRisk] = useState(null);
@@ -515,20 +497,21 @@ function RiskPage({ initialTransaction, onTransactionSelected }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    api.transactions({ limit: 100 }).then((result) => {
+    api.transactions({ limit: 100, upload_id: selectedUploadId }).then((result) => {
       setRows(result);
       if (result.length) {
         const selectedId = String(initialTransaction || result[0].id);
-        setSelected(selectedId);
+          const selectedRow = result.find((row) => String(row.id) === selectedId) || result[0];
+          setSelected(String(selectedRow.id));
         onTransactionSelected?.(
-          result.find((row) => String(row.id) === selectedId)?.transaction_id || null
+            selectedRow.transaction_id
         );
       } else {
         setSelected("");
         onTransactionSelected?.(null);
       }
     }).catch((reason) => setError(reason.message)).finally(() => setLoading(false));
-  }, [initialTransaction, onTransactionSelected]);
+  }, [initialTransaction, onTransactionSelected, selectedUploadId]);
   async function analyze() {
     if (!selected) return;
     setAnalyzing(true);
@@ -549,11 +532,11 @@ function RiskPage({ initialTransaction, onTransactionSelected }) {
       let analyzed = 0;
       let last;
       do {
-        last = await api.analyzeBatch(500);
+        last = await api.analyzeBatch(500, selectedUploadId);
         analyzed += last.analyzed || 0;
         setBatchResult({ analyzed, pending_after: last.pending_after });
       } while (last.analyzed === 500);
-      setRows(await api.transactions({ limit: 100 }));
+      setRows(await api.transactions({ limit: 100, upload_id: selectedUploadId }));
     } catch (reason) {
       setError(reason.message);
     } finally {
@@ -586,7 +569,7 @@ function ScoreBar({ label, value, display }) {
   return <div className="score-bar"><div><span>{label}</span><strong>{display}</strong></div><div className="bar-track"><div className="bar-fill blue" style={{ width: `${Math.min(value, 100)}%` }} /></div></div>;
 }
 
-function NetworkPage() {
+function NetworkPage({ selectedUploadId }) {
   const [accountId, setAccountId] = useState("");
   const [depth, setDepth] = useState("1");
   const [graph, setGraph] = useState(null);
@@ -602,7 +585,7 @@ function NetworkPage() {
     setLoading(true);
     setError("");
     try {
-      setGraph(await api.network(normalizedAccountId, Number(depth)));
+      setGraph(await api.network(normalizedAccountId, Number(depth), selectedUploadId));
     } catch (reason) {
       setError(reason.message);
     } finally {
@@ -670,7 +653,7 @@ function NetworkPage() {
   );
 }
 
-function CasesPage({ user }) {
+function CasesPage({ user, selectedUploadId }) {
   const [cases, setCases] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [form, setForm] = useState({ title: "", description: "", transaction_id: "", priority: "medium" });
@@ -682,8 +665,8 @@ function CasesPage({ user }) {
   const reload = () => api.cases().then(setCases).catch((reason) => setError(reason.message)).finally(() => setLoading(false));
   useEffect(() => {
     reload();
-    api.transactions({ limit: 100 }).then(setTransactions).catch((reason) => setError(reason.message));
-  }, []);
+    api.transactions({ limit: 100, upload_id: selectedUploadId }).then(setTransactions).catch((reason) => setError(reason.message));
+  }, [selectedUploadId]);
   async function create(event) {
     event.preventDefault();
     setSaving(true);
@@ -738,7 +721,7 @@ function CasesPage({ user }) {
   );
 }
 
-function ReportsPage() {
+function ReportsPage({ selectedUploadId }) {
   const [reports, setReports] = useState([]);
   const [cases, setCases] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -751,8 +734,8 @@ function ReportsPage() {
   useEffect(() => {
     reload();
     api.cases().then(setCases).catch((reason) => setError(reason.message));
-    api.transactions({ limit: 100 }).then(setTransactions).catch((reason) => setError(reason.message));
-  }, []);
+    api.transactions({ limit: 100, upload_id: selectedUploadId }).then(setTransactions).catch((reason) => setError(reason.message));
+  }, [selectedUploadId]);
   async function generate(event) {
     event.preventDefault();
     setSaving(true);
@@ -790,479 +773,6 @@ function ReportsPage() {
 }
 
 
-function SecurityIntelligencePage() {
-  const [eventType, setEventType] = useState("login");
-  const [form, setForm] = useState({
-    account_id: "",
-    url: "",
-    failed_login_attempts: "",
-    password_reset_attempts: "",
-    new_device: false,
-    unusual_time: false,
-    unusual_location: false,
-    profile_changed: false,
-    device_type: "",
-    os: "",
-    browser: "",
-    screen_resolution: "",
-    amount: "",
-    merchant: "",
-    related_transaction_ref: "",
-  });
-
-  const [history, setHistory] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    api.securityEvents({ limit: 50 })
-      .then((data) => {
-        if (active) setHistory(data.events || []);
-      })
-      .catch((err) => {
-        if (active) setError(err.message || "Could not load security events.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  function updateField(name, value) {
-    setForm((previous) => ({ ...previous, [name]: value }));
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
-    setSubmitting(true);
-
-    try {
-      const payload = {
-        client_event_id:
-          globalThis.crypto?.randomUUID?.() ||
-          `security-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        event_type: eventType,
-      };
-
-      if (form.account_id.trim()) {
-        payload.account_id = form.account_id.trim();
-      }
-
-      if (eventType === "login") {
-        if (form.failed_login_attempts !== "") {
-          payload.failed_login_attempts = Number(form.failed_login_attempts);
-        }
-        if (form.password_reset_attempts !== "") {
-          payload.password_reset_attempts = Number(form.password_reset_attempts);
-        }
-
-        if (form.new_device) payload.new_device = true;
-        if (form.unusual_time) payload.unusual_time = true;
-        if (form.unusual_location) payload.unusual_location = true;
-        if (form.profile_changed) payload.profile_changed = true;
-      }
-
-      if (eventType === "url_check") {
-        payload.url = form.url.trim();
-      }
-
-      if (eventType === "device_change") {
-        payload.device = {
-          device_type: form.device_type.trim(),
-          os: form.os.trim(),
-          browser: form.browser.trim(),
-          screen_resolution: form.screen_resolution.trim(),
-        };
-        if (form.new_device) payload.new_device = true;
-      }
-
-      if (eventType === "transaction_security") {
-        payload.amount = Number(form.amount);
-        payload.merchant = form.merchant.trim();
-
-        if (form.related_transaction_ref.trim()) {
-          payload.related_transaction_ref =
-            form.related_transaction_ref.trim();
-        }
-      }
-
-      const result = await api.createSecurityEvent(payload);
-      setSelected(result);
-      setSuccess("Security event submitted and assessed successfully.");
-
-      const latest = await api.securityEvents({ limit: 50 });
-      setHistory(latest.events || []);
-    } catch (err) {
-      setError(err.message || "Could not submit the security event.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const assessment = selected?.assessment;
-  const event = selected?.event;
-
-  function textField(label, name, placeholder, required = false, type = "text", wide = false) {
-    return (
-      <label className={`security-field ${wide ? "security-field-wide" : ""}`} key={name}>
-        <span>{label}{required && <b>Required</b>}</span>
-        <input
-          id={`security-${name}`}
-          className="security-control"
-          type={type}
-          value={form[name]}
-          placeholder={placeholder}
-          required={required}
-          min={type === "number" ? "0" : undefined}
-          step={type === "number" ? "any" : undefined}
-          onChange={(e) => updateField(name, e.target.value)}
-        />
-      </label>
-    );
-  }
-
-  function checkField(label, name) {
-    return (
-      <label className="security-check" key={name}>
-        <input
-          type="checkbox"
-          checked={form[name]}
-          onChange={(e) => updateField(name, e.target.checked)}
-        />
-        <span>{label}</span>
-      </label>
-    );
-  }
-
-  function formatDate(value) {
-    if (!value) return "Date unavailable";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-  }
-
-  return (
-    <section className="security-page">
-      <PageTitle
-        eyebrow="SECURITY"
-        title="Security Intelligence"
-        detail="Submit security events, review detector evidence, and inspect risk assessments."
-      />
-
-      {error && (
-        <div className="message error-message" role="alert">{error}</div>
-      )}
-      {success && (
-        <div className="notice security-success" role="status">{success}</div>
-      )}
-
-      <section className="panel security-form">
-        <div className="panel-heading security-panel-heading">
-          <div>
-            <h2>Submit a security event</h2>
-            <p>Choose an event type and add the signals available for review.</p>
-          </div>
-          <span className="security-step">EVENT INTAKE</span>
-        </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="security-grid security-context-grid">
-            <label className="security-field" htmlFor="security-event-type">
-              <span>Event type</span>
-              <span className="security-select-wrap">
-                <select
-                  id="security-event-type"
-                  className="security-control security-select"
-                  value={eventType}
-                  onChange={(e) => {
-                    setEventType(e.target.value);
-                    setError("");
-                    setSuccess("");
-                  }}
-                >
-                  <option value="login">Login security</option>
-                  <option value="url_check">Phishing URL check</option>
-                  <option value="device_change">Device change</option>
-                  <option value="transaction_security">Transaction security</option>
-                </select>
-              </span>
-            </label>
-            {textField("Account ID", "account_id", "Example: ACC-1001")}
-          </div>
-
-          {eventType === "login" && (
-            <>
-              <div className="security-section-heading">
-                <h3>Authentication signals</h3>
-                <p>Record the activity that prompted this security review.</p>
-              </div>
-              <div className="security-grid">
-                {textField(
-                  "Failed login attempts",
-                  "failed_login_attempts",
-                  "e.g. 5",
-                  false,
-                  "number"
-                )}
-                {textField(
-                  "Password reset attempts",
-                  "password_reset_attempts",
-                  "e.g. 2",
-                  false,
-                  "number"
-                )}
-              </div>
-              <div className="security-checks">
-                {checkField("New device detected", "new_device")}
-                {checkField("Unusual login time", "unusual_time")}
-                {checkField("Unusual location", "unusual_location")}
-                {checkField("Profile details changed", "profile_changed")}
-              </div>
-              <p className="security-hint">
-                Provide at least one authentication signal for a meaningful
-                assessment.
-              </p>
-            </>
-          )}
-
-          {eventType === "url_check" && (
-            <>
-              <div className="security-section-heading">
-                <h3>URL analysis</h3>
-                <p>Inspect a URL using the available rule-based signals.</p>
-              </div>
-              <div className="security-grid">
-                {textField("URL to inspect", "url", "https://example.com", true, "text", true)}
-              </div>
-              <p className="security-hint">
-                This uses rule-based URL heuristics, not a live threat
-                intelligence database.
-              </p>
-            </>
-          )}
-
-          {eventType === "device_change" && (
-            <>
-              <div className="security-section-heading">
-                <h3>Device information</h3>
-                <p>Capture the device details associated with the event.</p>
-              </div>
-              <div className="security-grid">
-                {textField("Device type", "device_type", "e.g. Mobile", true)}
-                {textField("Operating system", "os", "e.g. Android 15", true)}
-                {textField("Browser", "browser", "e.g. Chrome", true)}
-                {textField(
-                  "Screen resolution",
-                  "screen_resolution",
-                  "e.g. 1080x2400",
-                  true
-                )}
-              </div>
-              <div className="security-checks security-checks-single">
-                {checkField("This is a new device", "new_device")}
-              </div>
-              <p className="security-hint">
-                Device comparison needs a previous device baseline, unless
-                you explicitly mark this as a new device.
-              </p>
-            </>
-          )}
-
-          {eventType === "transaction_security" && (
-            <>
-              <div className="security-section-heading">
-                <h3>Transaction information</h3>
-                <p>Provide transaction details to check available patterns.</p>
-              </div>
-              <div className="security-grid">
-                {textField("Amount", "amount", "e.g. 2500", true, "number")}
-                {textField("Merchant", "merchant", "e.g. Store ABC", true)}
-                {textField(
-                  "Related transaction reference",
-                  "related_transaction_ref",
-                  "Optional transaction ID",
-                  false,
-                  "text",
-                  true
-                )}
-              </div>
-              <p className="security-hint">
-                Transaction pattern analysis improves when previous events
-                for the same account have been recorded.
-              </p>
-            </>
-          )}
-
-          <div className="security-form-footer">
-            <p>Only submit information you are authorized to review.</p>
-            <button className="button primary" type="submit" disabled={submitting}>
-              {submitting ? "Assessing..." : "Submit and assess event"}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {selected && assessment && (
-        <section className="panel security-result-panel">
-          <div className="panel-heading security-panel-heading">
-            <div>
-              <h2>Assessment result</h2>
-              <p>Detector output and recommended action for this event.</p>
-            </div>
-            <span className="security-step">ASSESSMENT</span>
-          </div>
-
-          <div className="security-result-body">
-            <div className="stat-grid security-stat-grid">
-              <StatCard
-                label="Risk score"
-                value={assessment.overall_score == null ? "Unavailable" : `${assessment.overall_score}/100`}
-                caption="Combined security assessment"
-                accent="orange"
-              />
-              <StatCard
-                label="Risk level"
-                value={assessment.risk_level || "Unknown"}
-                caption="Based on available detector signals"
-                accent="red"
-              />
-              <StatCard
-                label="Assessment status"
-                value={assessment.assessment_status || "Unavailable"}
-                caption="Event processing result"
-                accent="cyan"
-              />
-            </div>
-
-            <div className="security-result-summary">
-              <div>
-                <span>Event</span>
-                <strong>{event?.event_type || "Unknown"}{event?.account_id && ` · Account ${event.account_id}`}</strong>
-              </div>
-              <div>
-                <span>Recommended action</span>
-                <strong>{assessment.recommended_action || "Not provided"}</strong>
-              </div>
-            </div>
-
-            <div className="security-result-grid">
-              <article className="security-data-card">
-                <div className="security-data-heading"><h3>Coverage</h3><span>DETECTOR AVAILABILITY</span></div>
-                <pre className="security-json">{JSON.stringify(assessment.coverage || {}, null, 2)}</pre>
-              </article>
-              <article className="security-data-card">
-                <div className="security-data-heading"><h3>Detector results</h3><span>ANALYSIS OUTPUT</span></div>
-                <pre className="security-json">{JSON.stringify(assessment.detector_results || {}, null, 2)}</pre>
-              </article>
-              <article className="security-data-card security-evidence-card">
-                <div className="security-data-heading"><h3>Evidence</h3><span>{assessment.evidence?.length || 0} ITEMS</span></div>
-                {assessment.evidence?.length ? (
-                  <ul className="security-evidence-list">
-                    {assessment.evidence.map((item, index) => (
-                      <li key={index}>{typeof item === "string" ? item : JSON.stringify(item)}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="security-empty-evidence">No evidence was returned by the available detectors.</p>
-                )}
-              </article>
-            </div>
-            <p className="security-engine-note">
-              Engine: {assessment.engine_version || "Unknown"} · Assessed: {formatDate(assessment.assessed_at)}
-            </p>
-          </div>
-        </section>
-      )}
-
-      <section className="panel security-history">
-        <div className="panel-heading security-panel-heading">
-          <div>
-            <h2>Security event history</h2>
-            <p>Recent events and their latest available assessment.</p>
-          </div>
-          <button
-            className="button secondary"
-            type="button"
-            disabled={loading}
-            onClick={async () => {
-              setLoading(true);
-              setError("");
-              try {
-                const data = await api.securityEvents({ limit: 50 });
-                setHistory(data.events || []);
-              } catch (err) {
-                setError(err.message || "Could not refresh history.");
-              } finally {
-                setLoading(false);
-              }
-            }}
-          >
-            {loading ? "Refreshing…" : "Refresh"}
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="message"><span className="spinner" /> Loading security events…</div>
-        ) : history.length === 0 ? (
-          <div className="empty-state">No security events have been recorded yet.</div>
-        ) : (
-          <div className="table-scroll security-table-wrap">
-            <table className="security-table">
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Account</th>
-                  <th>Risk</th>
-                  <th>Score</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((item) => (
-                  <tr key={item.event.id} className="security-history-row">
-                    <td><span className="type-pill">{item.event.event_type.replaceAll("_", " ")}</span></td>
-                    <td className="mono">{item.event.account_id || "—"}</td>
-                    <td><span className={`status-pill ${item.assessment?.risk_level || "neutral"}`}>{item.assessment?.risk_level || "Unknown"}</span></td>
-                    <td>
-                      {item.assessment?.overall_score == null
-                        ? "—"
-                        : item.assessment.overall_score}
-                    </td>
-                    <td><span className="status-pill neutral">{item.assessment?.assessment_status || "—"}</span></td>
-                    <td>{formatDate(item.event.occurred_at)}</td>
-                    <td>
-                      <button
-                        className="button secondary security-view-button"
-                        type="button"
-                        onClick={() => setSelected(item)}
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </section>
-  );
-}
-
-
-
 export default function App() {
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -1270,6 +780,7 @@ export default function App() {
   const [riskTransaction, setRiskTransaction] = useState("");
   const [chatTransactionId, setChatTransactionId] = useState("");
   const [selectedUploadId, setSelectedUploadId] = useState(null);
+  const [uploadHistoryError, setUploadHistoryError] = useState("");
   const [logoData, setLogoData] = useState("");
   useEffect(() => {
     if (!sessionStorage.getItem("tracera_access_token")) { setAuthChecked(true); return; }
@@ -1279,24 +790,32 @@ export default function App() {
     }).catch(() => sessionStorage.removeItem("tracera_access_token")).finally(() => setAuthChecked(true));
   }, []);
   useEffect(() => {
+    setSelectedUploadId(null);
+    setUploadHistoryError("");
     if (!user) return;
     let active = true;
     api.datasetUploads().then((uploads) => {
       if (!active) return;
-      const preferred = uploads.find((upload) => upload.inserted > 0) || uploads[0];
-      setSelectedUploadId((current) => current ?? preferred?.id ?? null);
-    }).catch(() => {
-      // The dashboard can still load if upload history is unavailable.
+      setSelectedUploadId(uploads[0]?.id ?? null);
+    }).catch((error) => {
+      if (active) setUploadHistoryError(error.message);
     });
     return () => { active = false; };
-  }, [user]);
+  }, [user?.id]);
   if (!authChecked) return <div className="auth-loading">Loading secure workspace…</div>;
-  if (!user) return <AuthenticationPage onAuthenticated={setUser} />;
+  if (!user) return <AuthenticationPage onAuthenticated={handleAuthenticated} />;
   const navigation = navigationByRole[user.role] || [];
   const active = navigation.find((item) => item.id === activePage);
   function openRisk(id) {
     setRiskTransaction(String(id));
     setActivePage("risk");
+  }
+  function handleAuthenticated(nextUser) {
+    setActivePage("dashboard");
+    setRiskTransaction("");
+    setChatTransactionId("");
+    setSelectedUploadId(null);
+    setUser(nextUser);
   }
   function loadLogo(event) {
     const file = event.target.files?.[0];
@@ -1322,25 +841,29 @@ export default function App() {
         <div className="sidebar-bottom"><span className="online-dot" /><span>Monitoring workspace</span><small>Tracera AI · Local</small></div>
       </aside>
       <main className="main-content">
-        <header className="topbar"><div><span className="breadcrumbs">Workspace</span><span className="crumb-separator">/</span><strong>{active?.label}</strong></div><div className="user-badge"><span className="online-dot" /> {user.full_name} · {user.role} <button className="logout-button" onClick={() => { sessionStorage.removeItem("tracera_access_token"); setUser(null); }}>Sign out</button></div></header>
+        <header className="topbar"><div><span className="breadcrumbs">Workspace</span><span className="crumb-separator">/</span><strong>{active?.label}</strong></div><div className="user-badge"><span className="online-dot" /> {user.full_name} · {user.role} <button className="logout-button" onClick={() => { sessionStorage.removeItem("tracera_access_token"); setSelectedUploadId(null); setChatTransactionId(""); setUser(null); }}>Sign out</button></div></header>
         <div className="content-area">
+          {uploadHistoryError && <div className="message error-message" role="alert">Dataset history could not be loaded: {uploadHistoryError}</div>}
           {!active ? (
             <div className="message error-message" role="alert">Access denied. This page is not available for your role.</div>
           ) : (
             <>
               {activePage === "dashboard" && <DashboardPage user={user} selectedUploadId={selectedUploadId} />}
               {activePage === "transactions" && <TransactionsPage goToRisk={openRisk} user={user} onTransactionSelected={setChatTransactionId} selectedUploadId={selectedUploadId} onUploadSelected={setSelectedUploadId} />}
-              {activePage === "risk" && <RiskPage initialTransaction={riskTransaction} onTransactionSelected={setChatTransactionId} />}
-              {activePage === "network" && <NetworkPage />}
-              {activePage === "cases" && <CasesPage user={user} />}
-              {activePage === "reports" && <ReportsPage />}
-              {activePage === "security" && <SecurityIntelligencePage />}
+              {activePage === "risk" && <RiskPage initialTransaction={riskTransaction} onTransactionSelected={setChatTransactionId} selectedUploadId={selectedUploadId} />}
+              {activePage === "network" && <NetworkPage selectedUploadId={selectedUploadId} />}
+              {activePage === "cases" && <CasesPage user={user} selectedUploadId={selectedUploadId} />}
+              {activePage === "reports" && <ReportsPage selectedUploadId={selectedUploadId} />}
             </>
           )}
           <footer className="page-footer">Tracera AI Financial Intelligence Platform <span>·</span> Sample risk scores are for demonstration only</footer>
         </div>
       </main>
-      <TraceraChatbot transactionContext={chatTransactionId ? { transaction_id: chatTransactionId } : null} />
+      <TraceraChatbot
+        key={selectedUploadId ?? "none"}
+        uploadId={selectedUploadId}
+        transactionContext={chatTransactionId ? { transaction_id: chatTransactionId } : null}
+      />
     </div>
   );
 }

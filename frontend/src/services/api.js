@@ -52,11 +52,11 @@ export const api = {
   analyze: (id) => request(`/transactions/${id}/analyze`, { method: "POST" }),
   analyzeBatch: (limit = 100, uploadId) =>
     request(`/transactions/analyze-batch${queryString({ limit, upload_id: uploadId })}`, { method: "POST" }),
-  accountBehavior: (accountId) => request(`/accounts/${encodeURIComponent(accountId)}/behavior`),
+  accountBehavior: (accountId, uploadId) => request(`/accounts/${encodeURIComponent(accountId)}/behavior${queryString({ upload_id: uploadId })}`),
   alerts: (limit = 10, uploadId) => request(`/alerts/${queryString({ limit, upload_id: uploadId })}`),
   updateAlert: (id, status) => request(`/alerts/${id}?status=${encodeURIComponent(status)}`, { method: "PATCH" }),
   liveTransactions: (limit = 10) => request(`/transactions/live?limit=${limit}`),
-  network: (accountId, depth = 1) => request(`/accounts/${encodeURIComponent(accountId)}/network?depth=${depth}`),
+  network: (accountId, depth = 1, uploadId) => request(`/accounts/${encodeURIComponent(accountId)}/network${queryString({ depth, upload_id: uploadId })}`),
   cases: () => request("/cases/"),
   createCase: (payload) => request("/cases/", {
     method: "POST",
@@ -79,17 +79,4 @@ export const api = {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   }),
-    // Member 3: Security Intelligence
-  securityEvents: (filters = {}) =>
-    request(`/member3/events${queryString(filters)}`),
-
-  createSecurityEvent: (payload) =>
-    request("/member3/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }),
-
-  securityAssessment: (assessmentId) =>
-    request(`/member3/assessments/${assessmentId}`),
 };

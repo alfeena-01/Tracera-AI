@@ -3,8 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database.connection import get_db
-from app.database.models import Alert, DatasetUpload, Transaction
-from app.services.auth_security import require_roles
+from app.database.models import Alert, DatasetUpload, Transaction, dataset_upload_transactions
+from app.services.auth_security import identity_user_id, require_roles
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
@@ -15,22 +15,31 @@ def list_alerts(status: str | None = Query(default=None, pattern="^(open|acknowl
                 upload_id: int | None = None,
                 db: Session = Depends(get_db),
                 _identity: dict = Depends(require_roles("admin", "analyst", "investigator"))):
-    query = select(Alert).options(
+    user_id = identity_user_id(_identity)
+    query = select(Alert).join(Transaction, Alert.transaction_id == Transaction.id).options(
         joinedload(Alert.transaction).joinedload(Transaction.risk_assessment)
-    ).order_by(Alert.id.desc())
+    ).where(Transaction.user_id == user_id).order_by(Alert.id.desc())
     if status:
         query = query.where(Alert.status == status)
     if upload_id is not None:
-        if db.get(DatasetUpload, upload_id) is None:
+        if db.scalar(
+            select(DatasetUpload.id).where(
+                DatasetUpload.id == upload_id,
+                DatasetUpload.user_id == user_id,
+            )
+        ) is None:
             raise HTTPException(status_code=404, detail="CSV upload not found.")
-        query = query.join(Transaction, Alert.transaction_id == Transaction.id).where(
-            Transaction.dataset_upload_id == upload_id
+        query = query.join(
+            dataset_upload_transactions,
+            dataset_upload_transactions.c.transaction_id == Transaction.id,
+        ).where(
+            dataset_upload_transactions.c.dataset_upload_id == upload_id
         )
     query = query.limit(limit)
     return [{
         "id": alert.id,
         "transaction_id": alert.transaction_id,
-        "transaction_ref": alert.transaction.transaction_id,
+        "transaction_ref": alert.transaction.public_transaction_id,
         "amount": alert.transaction.amount,
         "title": alert.title,
         "severity": alert.severity,
@@ -59,7 +68,14 @@ def list_alerts(status: str | None = Query(default=None, pattern="^(open|acknowl
 def update_alert(alert_id: int, status: str, db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst"))):
     if status not in {"open", "acknowledged", "resolved"}:
         raise HTTPException(status_code=422, detail="Status must be open, acknowledged, or resolved.")
-    alert = db.get(Alert, alert_id)
+    alert = db.scalar(
+        select(Alert)
+        .join(Transaction, Alert.transaction_id == Transaction.id)
+        .where(
+            Alert.id == alert_id,
+            Transaction.user_id == identity_user_id(_identity),
+        )
+    )
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found.")
     alert.status = status

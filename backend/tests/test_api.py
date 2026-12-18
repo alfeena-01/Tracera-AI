@@ -6,6 +6,7 @@ from sqlalchemy.pool import StaticPool
 import app.api.transactions as transactions_api
 import app.api.chat as chat_api
 from app.database.connection import Base, get_db, migrate_schema
+from app.database.models import DatasetUpload, InvestigationCase, InvestigationReport, Transaction, User
 from app.main import app
 from app.services.anomaly_detection_engine.model import ModelUnavailableError
 
@@ -28,6 +29,7 @@ def build_client(monkeypatch=None):
 
     app.dependency_overrides[get_db] = override_db
     app.state.auth_disabled = True
+    app.state.test_identity = {"sub": "test", "role": "admin"}
     if monkeypatch is not None:
         monkeypatch.setattr(
             transactions_api,
@@ -68,7 +70,9 @@ def test_dataset_transaction_risk_case_report_workflow(monkeypatch):
     ).json()
     assert repeated_upload["status"] == "duplicates_only"
     assert repeated_upload["inserted"] == 0
-    assert repeated_upload["duplicates_skipped"] == 2
+    assert repeated_upload["included_count"] == 2
+    assert repeated_upload["reused_count"] == 2
+    assert repeated_upload["duplicates_skipped"] == 0
     assert repeated_upload["duplicate_of_upload"] == {
         "id": uploaded.json()["upload_id"],
         "filename": "sample.csv",
@@ -116,6 +120,167 @@ def test_dataset_transaction_risk_case_report_workflow(monkeypatch):
     test_engine.dispose()
     app.dependency_overrides.clear()
     app.state.auth_disabled = False
+    app.state.test_identity = {"sub": "test", "role": "admin"}
+
+
+def test_each_account_sees_only_its_own_uploads_and_investigation_data(monkeypatch):
+    client, test_engine = build_client(monkeypatch)
+    test_session = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
+    with test_session() as db:
+        first_user = User(
+            email="first-bank@example.test",
+            full_name="First Bank",
+            password_hash="not-used",
+            role="admin",
+        )
+        second_user = User(
+            email="second-bank@example.test",
+            full_name="Second Bank",
+            password_hash="not-used",
+            role="admin",
+        )
+        legacy_upload = DatasetUpload(
+            filename="ownerless-legacy.csv",
+            rows_validated=1,
+            inserted=1,
+            included_count=1,
+            status="legacy",
+        )
+        legacy_transaction = Transaction(
+            transaction_id="ownerless-legacy-tx",
+            external_transaction_id="ownerless-legacy-tx",
+            transaction_type="PAYMENT",
+            amount=1,
+            user_id=None,
+        )
+        legacy_upload.transactions.append(legacy_transaction)
+        legacy_case = InvestigationCase(
+            case_number="SP-LEGACY01",
+            title="Ownerless legacy case",
+            user_id=None,
+        )
+        legacy_report = InvestigationReport(
+            title="Ownerless legacy report",
+            content="Must remain hidden.",
+            user_id=None,
+        )
+        db.add_all([first_user, second_user, legacy_upload, legacy_case, legacy_report])
+        db.commit()
+        first_user_id = first_user.id
+        second_user_id = second_user.id
+
+    content = (
+        "transactionId,step,type,amount,nameOrig,nameDest,isFraud\n"
+        "shared-tx-1,1,TRANSFER,150000,acct-a,acct-b,0\n"
+        "shared-tx-2,2,PAYMENT,25,acct-b,acct-c,0\n"
+    )
+    app.state.test_identity = {"sub": str(first_user_id), "role": "admin"}
+    assert client.get("/api/dataset/uploads").json() == []
+    assert client.get("/api/transactions/").json() == []
+    assert client.get("/api/cases/").json() == []
+    assert client.get("/api/reports/").json() == []
+    first_upload = client.post(
+        "/api/dataset/upload",
+        files={"file": ("first.csv", content, "text/csv")},
+    ).json()
+    assert first_upload["inserted"] == 2
+    first_rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": first_upload["upload_id"]},
+    ).json()
+    first_transaction_id = first_rows[0]["id"]
+    assessed = client.post(f"/api/transactions/{first_transaction_id}/analyze")
+    assert assessed.status_code == 200
+    first_alert = client.get(
+        "/api/alerts/",
+        params={"upload_id": first_upload["upload_id"]},
+    ).json()[0]
+    case = client.post("/api/cases/", json={
+        "title": "First bank investigation",
+        "transaction_id": first_transaction_id,
+    })
+    assert case.status_code == 201
+    report = client.post("/api/reports/", json={
+        "title": "First bank report",
+        "case_id": case.json()["id"],
+        "transaction_id": first_transaction_id,
+    })
+    assert report.status_code == 201
+
+    repeated = client.post(
+        "/api/dataset/upload",
+        files={"file": ("first-again.csv", content, "text/csv")},
+    ).json()
+    assert repeated["status"] == "duplicates_only"
+    assert repeated["inserted"] == 0
+    assert repeated["included_count"] == 2
+    assert repeated["reused_count"] == 2
+    assert repeated["duplicate_of_upload_id"] == first_upload["upload_id"]
+    repeated_rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": repeated["upload_id"]},
+    ).json()
+    assert {row["id"] for row in repeated_rows} == {row["id"] for row in first_rows}
+    assert client.get(
+        "/api/alerts/",
+        params={"upload_id": repeated["upload_id"]},
+    ).json()[0]["id"] == first_alert["id"]
+    assert client.get(
+        "/api/dashboard/metrics",
+        params={"upload_id": repeated["upload_id"]},
+    ).json()["total_transactions"] == 2
+
+    app.state.test_identity = {"sub": str(second_user_id), "role": "admin"}
+    assert client.get("/api/dataset/uploads").json() == []
+    assert client.get("/api/transactions/").json() == []
+    assert client.get("/api/cases/").json() == []
+    assert client.get("/api/reports/").json() == []
+    assert client.get("/api/alerts/").json() == []
+    assert client.get("/api/dashboard/metrics").json()["total_transactions"] == 0
+    assert client.get(
+        "/api/transactions/",
+        params={"upload_id": first_upload["upload_id"]},
+    ).status_code == 404
+    assert client.post(
+        "/api/chat",
+        json={
+            "message": "Explain transaction shared-tx-1",
+            "upload_id": first_upload["upload_id"],
+        },
+    ).status_code == 404
+    assert client.patch(
+        f"/api/cases/{case.json()['id']}",
+        json={"status": "closed"},
+    ).status_code == 404
+    assert client.get(f"/api/reports/{report.json()['id']}").status_code == 404
+    assert client.patch(
+        f"/api/alerts/{first_alert['id']}",
+        params={"status": "acknowledged"},
+    ).status_code == 404
+
+    second_upload = client.post(
+        "/api/dataset/upload",
+        files={"file": ("second.csv", content, "text/csv")},
+    ).json()
+    assert second_upload["inserted"] == 2
+    assert second_upload["reused_count"] == 0
+    second_rows = client.get(
+        "/api/transactions/",
+        params={"upload_id": second_upload["upload_id"]},
+    ).json()
+    assert {row["transaction_id"] for row in second_rows} == {
+        row["transaction_id"] for row in first_rows
+    }
+    assert {row["id"] for row in second_rows}.isdisjoint(
+        {row["id"] for row in first_rows}
+    )
+    assert client.get("/api/dataset/uploads").json()[0]["id"] == second_upload["upload_id"]
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+    app.state.test_identity = {"sub": "test", "role": "admin"}
 
 
 def test_invalid_dataset_headers_are_rejected():
@@ -264,7 +429,9 @@ def test_missing_csv_values_are_normalized_and_non_finite_values_rejected():
             "text/csv",
         )},
     )
-    assert duplicate.json()["duplicates_skipped"] == 1
+    assert duplicate.json()["duplicates_skipped"] == 0
+    assert duplicate.json()["reused_count"] == 1
+    assert duplicate.json()["included_count"] == 1
 
     invalid = client.post(
         "/api/dataset/upload",
@@ -471,8 +638,13 @@ def test_transaction_source_migration_preserves_existing_rows():
                 "PRAGMA table_info(risk_assessments)"
             ).fetchall()
         }
+        migrated_transaction = connection.exec_driver_sql(
+            "SELECT external_transaction_id, user_id FROM transactions WHERE id = 1"
+        ).one()
     assert source == "csv"
     assert "label_known" in transaction_columns
+    assert "external_transaction_id" in transaction_columns
+    assert migrated_transaction == ("legacy-001", None)
     assert {
         "model_classification",
         "classification_threshold",
@@ -628,10 +800,7 @@ def test_incoming_transaction_uses_trained_independent_anomaly_model():
     )
     assert incoming.status_code == 200
     assessment = incoming.json()["risk_assessment"]
-    record = client.get(
-        "/api/transactions/",
-        params={"q": "new-transaction"},
-    ).json()[0]
+    record = client.get("/api/transactions/live").json()[0]
     assert record["label_known"] is False
     assert record["is_fraud"] is False
     assert assessment["anomaly_status"] == "available"
@@ -786,6 +955,64 @@ def test_chat_answers_transaction_fields_from_verified_database_record(monkeypat
     app.state.auth_disabled = False
 
 
+def test_chat_is_scoped_to_the_selected_upload(monkeypatch):
+    monkeypatch.setattr(chat_api, "CHATBOT_PROVIDER", "rules")
+    client, test_engine = build_client()
+
+    first_upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "first.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "AMLNET2-00050000,TRANSFER,100,acct-a,acct-b\n",
+                "text/csv",
+            )
+        },
+    ).json()
+    second_upload = client.post(
+        "/api/dataset/upload",
+        files={
+            "file": (
+                "second.csv",
+                "transactionId,type,amount,nameOrig,nameDest\n"
+                "AMLNET2-00050001,TRANSFER,200,acct-a,acct-c\n",
+                "text/csv",
+            )
+        },
+    ).json()
+
+    implicit_latest_upload = client.post(
+        "/api/chat",
+        json={"message": "Explain transaction AMLNET2-00050000"},
+    )
+    selected_first_upload = client.post(
+        "/api/chat",
+        json={
+            "message": "Explain transaction AMLNET2-00050000",
+            "upload_id": first_upload["upload_id"],
+        },
+    )
+    selected_second_upload = client.post(
+        "/api/chat",
+        json={
+            "message": "Explain transaction AMLNET2-00050000",
+            "upload_id": second_upload["upload_id"],
+        },
+    )
+
+    assert implicit_latest_upload.status_code == 200
+    assert implicit_latest_upload.json()["used_transaction_context"] is False
+    assert selected_first_upload.json()["used_transaction_context"] is True
+    assert selected_second_upload.json()["used_transaction_context"] is False
+    assert "couldn't find transaction" in selected_second_upload.json()["reply"].lower()
+
+    client.close()
+    test_engine.dispose()
+    app.dependency_overrides.clear()
+    app.state.auth_disabled = False
+
+
 def test_chat_answers_general_questions_without_calling_ollama(monkeypatch):
     monkeypatch.setattr(chat_api, "CHATBOT_PROVIDER", "ollama")
 
@@ -907,7 +1134,8 @@ def test_schema_migration_groups_existing_csv_rows_as_legacy_upload():
     migrate_schema(legacy_engine)
     with legacy_engine.connect() as connection:
         upload = connection.exec_driver_sql(
-            "SELECT filename, inserted, fraud_labels, status FROM dataset_uploads"
+            "SELECT filename, inserted, fraud_labels, status, included_count, user_id "
+            "FROM dataset_uploads"
         ).one()
         linked_upload_id = connection.exec_driver_sql(
             "SELECT dataset_upload_id FROM transactions WHERE id = 1"
@@ -918,11 +1146,17 @@ def test_schema_migration_groups_existing_csv_rows_as_legacy_upload():
                 "PRAGMA table_info(dataset_uploads)"
             ).all()
         }
+        membership_count = connection.exec_driver_sql(
+            "SELECT COUNT(*) FROM dataset_upload_transactions"
+        ).scalar_one()
     assert upload.filename == "Legacy imports (before upload history)"
     assert upload.inserted == 1
     assert upload.fraud_labels == 1
     assert upload.status == "legacy"
+    assert upload.included_count == 1
+    assert upload.user_id is None
     assert linked_upload_id is not None
+    assert membership_count == 1
     assert "duplicate_of_upload_id" in upload_columns
     legacy_engine.dispose()
 
@@ -1185,16 +1419,19 @@ def test_duplicate_only_upload_links_original_without_copying_transactions_or_al
     assert assessed.status_code == 200
     assert duplicate["status"] == "duplicates_only"
     assert duplicate["inserted"] == 0
-    assert duplicate["duplicates_skipped"] == 1
+    assert duplicate["included_count"] == 1
+    assert duplicate["reused_count"] == 1
+    assert duplicate["duplicates_skipped"] == 0
     assert duplicate["duplicate_of_upload"] == {
         "id": original["upload_id"],
         "filename": "original.csv",
     }
     assert len(original_rows) == 1
     assert original_rows[0]["risk_assessment"] is not None
-    assert duplicate_rows == []
+    assert len(duplicate_rows) == 1
+    assert duplicate_rows[0]["id"] == original_rows[0]["id"]
     assert len(original_alerts) == 1
-    assert duplicate_alerts == []
+    assert [alert["id"] for alert in duplicate_alerts] == [original_alerts[0]["id"]]
     assert history[duplicate["upload_id"]]["duplicate_of_upload"] == {
         "id": original["upload_id"],
         "filename": "original.csv",
@@ -1249,10 +1486,14 @@ def test_duplicate_only_upload_with_transactions_from_multiple_uploads_has_no_so
     assert duplicate["inserted"] == 0
     assert duplicate["duplicate_of_upload_id"] is None
     assert duplicate["duplicate_of_upload"] is None
-    assert client.get(
+    duplicate_rows = client.get(
         "/api/transactions/",
         params={"upload_id": duplicate["upload_id"]},
-    ).json() == []
+    ).json()
+    assert {row["transaction_id"] for row in duplicate_rows} == {
+        "source-one",
+        "source-two",
+    }
 
     client.close()
     test_engine.dispose()

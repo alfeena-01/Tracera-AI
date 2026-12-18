@@ -11,8 +11,8 @@ export default function DuplicateOnlyUploadNotice({ upload, onSelectUpload }) {
     createElement(
       "p",
       null,
-      createElement("strong", null, "No new transactions were imported."),
-      ` All ${upload.duplicates_skipped} rows already exist. Existing transactions, assessments, and alerts were left in their original upload.`,
+      createElement("strong", null, "No new transaction records were created."),
+      ` All ${upload.rows_validated} CSV rows already exist in your account. This upload shows those existing transactions without copying their assessments or alerts.`,
     ),
     sourceUpload
       ? createElement(

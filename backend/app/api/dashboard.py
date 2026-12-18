@@ -3,8 +3,14 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import Alert, DatasetUpload, RiskAssessment, Transaction
-from app.services.auth_security import require_roles
+from app.database.models import (
+    Alert,
+    DatasetUpload,
+    RiskAssessment,
+    Transaction,
+    dataset_upload_transactions,
+)
+from app.services.auth_security import identity_user_id, require_roles
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -15,24 +21,43 @@ def dashboard_metrics(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
+    user_id = identity_user_id(_identity)
     if upload_id is None:
         active_upload = db.scalar(
             select(DatasetUpload)
-            .where(DatasetUpload.inserted > 0)
+            .where(DatasetUpload.user_id == user_id, DatasetUpload.included_count > 0)
             .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
             .limit(1)
         )
         if active_upload is None:
             active_upload = db.scalar(
-                select(DatasetUpload).order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+                select(DatasetUpload)
+                .where(DatasetUpload.user_id == user_id)
+                .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
             )
     else:
-        active_upload = db.get(DatasetUpload, upload_id)
+        active_upload = db.scalar(
+            select(DatasetUpload).where(
+                DatasetUpload.id == upload_id,
+                DatasetUpload.user_id == user_id,
+            )
+        )
         if active_upload is None:
             raise HTTPException(status_code=404, detail="CSV upload not found.")
 
     active_id = active_upload.id if active_upload else None
-    scope = [Transaction.dataset_upload_id == active_id] if active_id is not None else [Transaction.id == -1]
+    scope = (
+        [
+            Transaction.user_id == user_id,
+            Transaction.id.in_(
+                select(dataset_upload_transactions.c.transaction_id).where(
+                    dataset_upload_transactions.c.dataset_upload_id == active_id
+                )
+            ),
+        ]
+        if active_id is not None
+        else [Transaction.id == -1]
+    )
 
     total = db.scalar(select(func.count(Transaction.id)).where(*scope)) or 0
     amount = db.scalar(

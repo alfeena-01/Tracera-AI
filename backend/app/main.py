@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import alerts, auth, cases, chat, dashboard, dataset, graph, predictions, reports, transactions, member3_intelligence
+from app.api import alerts, auth, cases, chat, dashboard, dataset, graph, predictions, reports, transactions
 from app.core.config import settings
 from app.database.connection import Base, engine, migrate_schema
 from app.database import models  # noqa: F401
@@ -77,7 +77,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth.router, dashboard.router, dataset.router, transactions.router, predictions.router, alerts.router, member3_intelligence.router,
+for router in (auth.router, dashboard.router, dataset.router, transactions.router, predictions.router, alerts.router,
                graph.router, cases.router, reports.router, chat.router):
     app.include_router(router, prefix="/api")
 @app.get("/health", tags=["health"])

@@ -1,25 +1,56 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database.connection import get_db
-from app.database.models import RiskAssessment, Transaction
+from app.database.models import (
+    DatasetUpload,
+    RiskAssessment,
+    Transaction,
+    dataset_upload_transactions,
+)
 from app.services.account_behavior import summarize_account_behavior
-from fastapi import Depends
-from app.services.auth_security import require_roles
+from app.services.auth_security import identity_user_id, require_roles
 
 router = APIRouter(prefix="/accounts", tags=["account network"])
 
 
 @router.get("/{account_id}/behavior")
-def account_behavior(account_id: str, db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst", "investigator"))):
+def account_behavior(
+    account_id: str,
+    upload_id: int | None = None,
+    db: Session = Depends(get_db),
+    _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
+):
     """Return observed transaction history without treating a new account as suspicious."""
-    return summarize_account_behavior(db, account_id)
+    user_id = identity_user_id(_identity)
+    if upload_id is not None and db.scalar(
+        select(DatasetUpload.id).where(
+            DatasetUpload.id == upload_id,
+            DatasetUpload.user_id == user_id,
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="CSV upload not found.")
+    return summarize_account_behavior(db, account_id, user_id, upload_id)
 
 
 @router.get("/{account_id}/network")
-def account_network(account_id: str, depth: int = 1, db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst", "investigator"))):
+def account_network(
+    account_id: str,
+    depth: int = 1,
+    upload_id: int | None = None,
+    db: Session = Depends(get_db),
+    _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
+):
     """Explore direct (depth=1) or multi-hop (depth=2..3) account relationships."""
+    user_id = identity_user_id(_identity)
+    if upload_id is not None and db.scalar(
+        select(DatasetUpload.id).where(
+            DatasetUpload.id == upload_id,
+            DatasetUpload.user_id == user_id,
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="CSV upload not found.")
     depth = max(1, min(int(depth), 3))
     visited = {account_id}
     frontier = {account_id}
@@ -33,7 +64,21 @@ def account_network(account_id: str, depth: int = 1, db: Session = Depends(get_d
         batch = db.scalars(
             select(Transaction)
             .options(joinedload(Transaction.risk_assessment))
-            .where(or_(Transaction.name_orig.in_(frontier), Transaction.name_dest.in_(frontier)))
+            .where(
+                Transaction.user_id == user_id,
+                or_(Transaction.name_orig.in_(frontier), Transaction.name_dest.in_(frontier)),
+                *(
+                    [
+                        Transaction.id.in_(
+                            select(dataset_upload_transactions.c.transaction_id).where(
+                                dataset_upload_transactions.c.dataset_upload_id == upload_id
+                            )
+                        )
+                    ]
+                    if upload_id is not None
+                    else []
+                ),
+            )
             .order_by(Transaction.id.desc())
             .limit(500)
         ).unique().all()
@@ -53,7 +98,7 @@ def account_network(account_id: str, depth: int = 1, db: Session = Depends(get_d
                 edge_map[edge_key]["depth"] = min(edge_map[edge_key]["depth"], level)
                 continue
             edge_map[edge_key] = {
-                "transaction_id": tx.transaction_id, "from": source, "to": target,
+                "transaction_id": tx.public_transaction_id, "from": source, "to": target,
                 "amount": tx.amount, "suspicious": suspicious, "depth": level,
             }
             for account in (source, target):

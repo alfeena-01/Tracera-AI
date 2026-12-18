@@ -12,7 +12,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, joinedload
 
 from app.database.connection import SessionLocal, get_db
-from app.database.models import Alert, DatasetUpload, RiskAssessment, Transaction
+from app.database.models import (
+    Alert,
+    DatasetUpload,
+    RiskAssessment,
+    Transaction,
+    dataset_upload_transactions,
+)
 from app.database.schemas import (
     RiskRead,
     SimulatorStart,
@@ -33,7 +39,11 @@ from app.services.anomaly_detection_engine.risk_scoring import (
     assess_transaction,
     calculate_transaction_risk,
 )
-from app.services.auth_security import require_roles
+from app.services.auth_security import identity_user_id, require_roles
+from app.services.transaction_ownership import (
+    find_owned_transactions,
+    storage_transaction_ids,
+)
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 logger = logging.getLogger(__name__)
@@ -41,6 +51,7 @@ logger = logging.getLogger(__name__)
 _simulator_task: asyncio.Task[None] | None = None
 _simulator_state: dict[str, object] = {
     "status": "stopped",
+    "owner_id": None,
     "scenario": None,
     "interval_seconds": None,
     "generated": 0,
@@ -57,6 +68,7 @@ def _persist_events(
     db: Session,
     events: list[TransactionIngest],
     source: str,
+    user_id: int | None,
 ) -> list[dict[str, object]]:
     first_index_by_id: dict[str, int] = {}
     duplicate_indexes: set[int] = set()
@@ -67,27 +79,26 @@ def _persist_events(
             first_index_by_id[event.transaction_id] = index
 
     transaction_ids = list(first_index_by_id)
-    existing_ids = set(
-        db.scalars(
-            select(Transaction.transaction_id).where(
-                Transaction.transaction_id.in_(transaction_ids)
-            )
-        ).all()
-    )
+    existing = find_owned_transactions(db, user_id, set(transaction_ids))
     duplicate_indexes.update(
         index
         for transaction_id, index in first_index_by_id.items()
-        if transaction_id in existing_ids
+        if transaction_id in existing
     )
     to_insert = [
         (index, events[index])
         for transaction_id, index in first_index_by_id.items()
-        if transaction_id not in existing_ids
+        if transaction_id not in existing
     ]
+    storage_ids = storage_transaction_ids(
+        db, user_id, {event.transaction_id for _, event in to_insert}
+    )
 
     def transaction_from_event(event: TransactionIngest) -> Transaction:
         return Transaction(
-            transaction_id=event.transaction_id,
+            transaction_id=storage_ids[event.transaction_id],
+            external_transaction_id=event.transaction_id,
+            user_id=user_id,
             step=event.step,
             transaction_type=event.transaction_type,
             amount=event.amount,
@@ -108,12 +119,8 @@ def _persist_events(
         except IntegrityError:
             db.rollback()
             candidate_ids = {event.transaction_id for _, event in to_insert}
-            concurrently_inserted = set(
-                db.scalars(
-                    select(Transaction.transaction_id).where(
-                        Transaction.transaction_id.in_(candidate_ids)
-                    )
-                ).all()
+            concurrently_inserted = find_owned_transactions(
+                db, user_id, candidate_ids
             )
             if not concurrently_inserted:
                 raise
@@ -128,6 +135,11 @@ def _persist_events(
                 if event.transaction_id not in concurrently_inserted
             ]
             if remaining:
+                storage_ids = storage_transaction_ids(
+                    db,
+                    user_id,
+                    {event.transaction_id for _, event in remaining},
+                )
                 db.add_all([transaction_from_event(event) for _, event in remaining])
                 db.commit()
 
@@ -146,7 +158,7 @@ def _persist_events(
 
 def _transaction_record(transaction: Transaction) -> dict[str, object]:
     return {
-        "transaction_id": transaction.transaction_id,
+        "transaction_id": transaction.public_transaction_id,
         "step": transaction.step,
         "type": transaction.transaction_type,
         "amount": transaction.amount,
@@ -157,10 +169,18 @@ def _transaction_record(transaction: Transaction) -> dict[str, object]:
     }
 
 
-def _get_anomaly_model(db: Session, current_transaction_pk: int) -> dict | None:
+def _get_anomaly_model(
+    db: Session,
+    current_transaction_pk: int,
+    user_id: int | None,
+) -> dict | None:
     bind = db.get_bind()
     with _anomaly_model_lock:
-        cached = _anomaly_model_cache.get(bind)
+        cached_by_user = _anomaly_model_cache.get(bind)
+        if cached_by_user is None:
+            cached_by_user = {}
+            _anomaly_model_cache[bind] = cached_by_user
+        cached = cached_by_user.get(user_id)
         if cached is not None:
             return cached
         history = db.scalars(
@@ -168,6 +188,7 @@ def _get_anomaly_model(db: Session, current_transaction_pk: int) -> dict | None:
             .where(
                 Transaction.source == "csv",
                 Transaction.id < current_transaction_pk,
+                Transaction.user_id == user_id,
             )
             .order_by(Transaction.id.desc())
             .limit(ANOMALY_TRAINING_SAMPLE_SIZE)
@@ -179,7 +200,7 @@ def _get_anomaly_model(db: Session, current_transaction_pk: int) -> dict | None:
             contamination=0.01,
             random_state=42,
         )
-        _anomaly_model_cache[bind] = bundle
+        cached_by_user[user_id] = bundle
         return bundle
 
 
@@ -189,7 +210,7 @@ def _assessment_result(
     behavior_result: dict | None = None,
 ) -> dict:
     result = assess_transaction(transaction)
-    anomaly_bundle = _get_anomaly_model(db, transaction.id)
+    anomaly_bundle = _get_anomaly_model(db, transaction.id, transaction.user_id)
     if anomaly_bundle is None:
         anomaly_status = "insufficient_history"
         anomaly_score = 0.0
@@ -216,6 +237,7 @@ def _assessment_result(
             transaction.name_orig,
             float(transaction.amount),
             current_transaction_pk=transaction.id,
+            user_id=transaction.user_id,
         )
     )
     result.update(
@@ -227,7 +249,7 @@ def _assessment_result(
         behavior_findings=behavior["findings"],
     )
     scoring_result = calculate_transaction_risk(
-        transaction_id=transaction.transaction_id,
+        transaction_id=transaction.public_transaction_id,
         fraud_probability=float(result["fraud_probability"]),
         anomaly_score=(
             anomaly_score if anomaly_status == "available" else None
@@ -314,11 +336,21 @@ def _ensure_high_risk_alert(
     return True
 
 
-def _assess_ingested_event(db: Session, result: dict[str, object]) -> dict[str, object]:
+def _assess_ingested_event(
+    db: Session,
+    result: dict[str, object],
+    user_id: int | None,
+) -> dict[str, object]:
     transaction = db.scalar(
         select(Transaction)
         .options(joinedload(Transaction.risk_assessment))
-        .where(Transaction.transaction_id == result["transaction_id"])
+        .where(
+            Transaction.user_id == user_id,
+            func.coalesce(
+                Transaction.external_transaction_id,
+                Transaction.transaction_id,
+            ) == result["transaction_id"],
+        )
     )
     if transaction is None:
         raise RuntimeError("Persisted transaction could not be retrieved.")
@@ -330,7 +362,7 @@ def _assess_ingested_event(db: Session, result: dict[str, object]) -> dict[str, 
                 status_code=503,
                 detail={
                     "message": str(exc),
-                    "transaction_id": transaction.transaction_id,
+                    "transaction_id": transaction.public_transaction_id,
                     "stored": True,
                 },
             ) from exc
@@ -372,7 +404,11 @@ def _simulated_event(scenario: str, sequence: int) -> TransactionIngest:
     )
 
 
-async def _run_simulator(interval_seconds: float, scenario: str) -> None:
+async def _run_simulator(
+    interval_seconds: float,
+    scenario: str,
+    user_id: int | None,
+) -> None:
     sequence = int(_simulator_state["generated"])
     try:
         while True:
@@ -380,14 +416,18 @@ async def _run_simulator(interval_seconds: float, scenario: str) -> None:
             event = _simulated_event(scenario, sequence)
             try:
                 with SessionLocal() as db:
-                    result = _persist_events(db, [event], "simulator")[0]
+                    result = _persist_events(db, [event], "simulator", user_id)[0]
                     _simulator_state.update(
                         generated=int(_simulator_state["generated"]) + 1,
                         last_transaction_id=event.transaction_id,
                     )
                     transaction = db.scalar(
                         select(Transaction).where(
-                            Transaction.transaction_id == event.transaction_id
+                            Transaction.user_id == user_id,
+                            func.coalesce(
+                                Transaction.external_transaction_id,
+                                Transaction.transaction_id,
+                            ) == event.transaction_id,
                         )
                     )
                     if transaction is not None:
@@ -412,8 +452,10 @@ async def _run_simulator(interval_seconds: float, scenario: str) -> None:
             _simulator_state["status"] = "stopped"
 
 
-async def shutdown_simulator() -> None:
+async def shutdown_simulator(user_id: int | None = None) -> None:
     global _simulator_task
+    if user_id is not None and _simulator_state["owner_id"] != user_id:
+        return
     if _simulator_task is not None and not _simulator_task.done():
         _simulator_task.cancel()
         try:
@@ -437,15 +479,41 @@ def list_transactions(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
+    user_id = identity_user_id(_identity)
     query = select(Transaction).options(joinedload(Transaction.risk_assessment))
-    if upload_id is not None:
-        if db.get(DatasetUpload, upload_id) is None:
+    if upload_id is None:
+        active_upload = db.scalar(
+            select(DatasetUpload)
+            .where(DatasetUpload.user_id == user_id)
+            .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+            .limit(1)
+        )
+        upload_id = active_upload.id if active_upload else None
+    elif db.scalar(
+        select(DatasetUpload.id).where(
+            DatasetUpload.id == upload_id,
+            DatasetUpload.user_id == user_id,
+        )
+    ) is None:
             raise HTTPException(status_code=404, detail="CSV upload not found.")
-        query = query.where(Transaction.dataset_upload_id == upload_id)
+    if upload_id is None:
+        query = query.where(Transaction.id == -1)
+    else:
+        query = query.where(
+            Transaction.user_id == user_id,
+            Transaction.id.in_(
+                select(dataset_upload_transactions.c.transaction_id).where(
+                    dataset_upload_transactions.c.dataset_upload_id == upload_id
+                )
+            ),
+        )
     if q:
         term = f"%{q.strip()}%"
         query = query.where(or_(
-            Transaction.transaction_id.ilike(term),
+            func.coalesce(
+                Transaction.external_transaction_id,
+                Transaction.transaction_id,
+            ).ilike(term),
             Transaction.name_orig.ilike(term),
             Transaction.name_dest.ilike(term),
         ))
@@ -467,8 +535,9 @@ def ingest_transaction(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
-    result = _persist_events(db, [payload], "external")[0]
-    return _assess_ingested_event(db, result)
+    user_id = identity_user_id(_identity)
+    result = _persist_events(db, [payload], "external", user_id)[0]
+    return _assess_ingested_event(db, result, user_id)
 
 
 @router.post("/ingest/batch")
@@ -477,8 +546,9 @@ def ingest_transaction_batch(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
-    results = _persist_events(db, payload.transactions, "external")
-    analyzed = [_assess_ingested_event(db, result) for result in results]
+    user_id = identity_user_id(_identity)
+    results = _persist_events(db, payload.transactions, "external", user_id)
+    analyzed = [_assess_ingested_event(db, result, user_id) for result in results]
     inserted = sum(bool(result["inserted"]) for result in results)
     return {
         "received": len(analyzed),
@@ -495,9 +565,10 @@ def list_live_transactions(
     db: Session = Depends(get_db),
     _identity: dict = Depends(require_roles("admin", "analyst", "investigator")),
 ):
+    user_id = identity_user_id(_identity)
     transactions = db.scalars(
         select(Transaction).options(joinedload(Transaction.risk_assessment))
-        .where(Transaction.source != "csv")
+        .where(Transaction.source != "csv", Transaction.user_id == user_id)
         .order_by(Transaction.id.desc())
         .limit(limit)
     ).all()
@@ -522,8 +593,10 @@ async def start_simulator(
     global _simulator_task
     if _simulator_task is not None and not _simulator_task.done():
         raise HTTPException(status_code=409, detail="The transaction simulator is already running.")
+    user_id = identity_user_id(_identity)
     _simulator_state.update(
         status="running",
+        owner_id=user_id,
         scenario=payload.scenario,
         interval_seconds=payload.interval_seconds,
         generated=0,
@@ -531,24 +604,29 @@ async def start_simulator(
         last_error=None,
     )
     _simulator_task = asyncio.create_task(
-        _run_simulator(payload.interval_seconds, payload.scenario)
+        _run_simulator(payload.interval_seconds, payload.scenario, user_id)
     )
-    return {"status": "running", **_simulator_state}
+    return {"status": "running", **{key: value for key, value in _simulator_state.items() if key != "owner_id"}}
 
 
 @router.post("/simulator/stop")
 async def stop_simulator(
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
-    await shutdown_simulator()
-    return {"status": _simulator_state["status"], **_simulator_state}
+    user_id = identity_user_id(_identity)
+    if _simulator_task is not None and _simulator_state["owner_id"] != user_id:
+        raise HTTPException(status_code=404, detail="Simulator not found.")
+    await shutdown_simulator(user_id)
+    return {"status": _simulator_state["status"], **{key: value for key, value in _simulator_state.items() if key != "owner_id"}}
 
 
 @router.get("/simulator/status")
 def get_simulator_status(
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
-    return dict(_simulator_state)
+    if _simulator_state["owner_id"] != identity_user_id(_identity):
+        return {"status": "stopped", "scenario": None, "interval_seconds": None, "generated": 0, "last_transaction_id": None, "last_error": None}
+    return {key: value for key, value in _simulator_state.items() if key != "owner_id"}
 
 
 @router.post("/analyze-batch")
@@ -559,12 +637,37 @@ def analyze_historical_batch(
     _identity: dict = Depends(require_roles("admin", "analyst")),
 ):
     current_transaction = None
-    if upload_id is not None and db.get(DatasetUpload, upload_id) is None:
+    user_id = identity_user_id(_identity)
+    if upload_id is None:
+        active_upload = db.scalar(
+            select(DatasetUpload)
+            .where(DatasetUpload.user_id == user_id)
+            .order_by(DatasetUpload.uploaded_at.desc(), DatasetUpload.id.desc())
+            .limit(1)
+        )
+        upload_id = active_upload.id if active_upload else None
+    elif db.scalar(
+        select(DatasetUpload.id).where(
+            DatasetUpload.id == upload_id,
+            DatasetUpload.user_id == user_id,
+        )
+    ) is None:
         raise HTTPException(status_code=404, detail="CSV upload not found.")
 
-    pending_conditions = [Transaction.source == "csv", RiskAssessment.id.is_(None)]
-    if upload_id is not None:
-        pending_conditions.append(Transaction.dataset_upload_id == upload_id)
+    pending_conditions = (
+        [
+            Transaction.user_id == user_id,
+            Transaction.source == "csv",
+            Transaction.id.in_(
+                select(dataset_upload_transactions.c.transaction_id).where(
+                    dataset_upload_transactions.c.dataset_upload_id == upload_id
+                )
+            ),
+            RiskAssessment.id.is_(None),
+        ]
+        if upload_id is not None
+        else [Transaction.id == -1]
+    )
 
     try:
         transactions = db.scalars(
@@ -591,7 +694,7 @@ def analyze_historical_batch(
             )
             assessments.append(
                 {
-                    "transaction_id": current_transaction.transaction_id,
+                    "transaction_id": current_transaction.public_transaction_id,
                     "risk_level": assessment.risk_level,
                     "fraud_probability": assessment.fraud_probability,
                     "anomaly_score": assessment.anomaly_score,
@@ -606,14 +709,33 @@ def analyze_historical_batch(
         ) or 0
 
         if upload_id is not None:
-            upload = db.get(DatasetUpload, upload_id)
-            upload.assessed_count = upload.inserted - pending_after
-            upload.status = "completed" if pending_after == 0 else "processing"
+            upload = db.scalar(
+                select(DatasetUpload).where(
+                    DatasetUpload.id == upload_id,
+                    DatasetUpload.user_id == user_id,
+                )
+            )
+            upload.assessed_count = db.scalar(
+                select(func.count(RiskAssessment.id))
+                .join(Transaction, RiskAssessment.transaction_id == Transaction.id)
+                .join(
+                    dataset_upload_transactions,
+                    dataset_upload_transactions.c.transaction_id == Transaction.id,
+                )
+                .where(dataset_upload_transactions.c.dataset_upload_id == upload_id)
+            ) or 0
+            if upload.inserted:
+                upload.status = "completed" if pending_after == 0 else "processing"
         db.commit()
     except ModelUnavailableError as exc:
         db.rollback()
         if upload_id is not None:
-            failed_upload = db.get(DatasetUpload, upload_id)
+            failed_upload = db.scalar(
+                select(DatasetUpload).where(
+                    DatasetUpload.id == upload_id,
+                    DatasetUpload.user_id == user_id,
+                )
+            )
             if failed_upload is not None:
                 failed_upload.status = "failed"
                 db.commit()
@@ -622,7 +744,7 @@ def analyze_historical_batch(
             detail={
                 "message": str(exc),
                 "transaction_id": (
-                    current_transaction.transaction_id
+                    current_transaction.public_transaction_id
                     if current_transaction is not None
                     else None
                 ),
@@ -645,7 +767,12 @@ def analyze_historical_batch(
 @router.get("/{transaction_id}")
 def get_transaction(transaction_id: int, db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst", "investigator"))):
     transaction = db.scalar(
-        select(Transaction).options(joinedload(Transaction.risk_assessment)).where(Transaction.id == transaction_id)
+        select(Transaction)
+        .options(joinedload(Transaction.risk_assessment))
+        .where(
+            Transaction.id == transaction_id,
+            Transaction.user_id == identity_user_id(_identity),
+        )
     )
     if transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found.")
@@ -657,7 +784,12 @@ def get_transaction(transaction_id: int, db: Session = Depends(get_db), _identit
 
 @router.post("/{transaction_id}/analyze", response_model=RiskRead)
 def analyze_transaction(transaction_id: int, db: Session = Depends(get_db), _identity: dict = Depends(require_roles("admin", "analyst"))):
-    transaction = db.get(Transaction, transaction_id)
+    transaction = db.scalar(
+        select(Transaction).where(
+            Transaction.id == transaction_id,
+            Transaction.user_id == identity_user_id(_identity),
+        )
+    )
     if transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found.")
     try:
